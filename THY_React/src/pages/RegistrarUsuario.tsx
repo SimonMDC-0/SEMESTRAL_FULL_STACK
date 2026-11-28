@@ -8,6 +8,7 @@ import {
   validarEmail,
   validarTelefono
 } from '../utils/validaciones';
+import { useAuth } from '../context/AuthContext';
 
 export interface UserRegistrationData {
   nombre: string;
@@ -27,6 +28,7 @@ export const RegistrarUsuario: React.FC<RegistrarUsuarioProps> = ({
   onRegisterSuccess
 }) => {
   const navigate = useNavigate();
+  const { register } = useAuth();
   const [formData, setFormData] = useState({
     nombre: '',
     apellido: '',
@@ -39,7 +41,9 @@ export const RegistrarUsuario: React.FC<RegistrarUsuarioProps> = ({
   });
 
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
+  const [serverError, setServerError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const handleRutChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
@@ -68,8 +72,9 @@ export const RegistrarUsuario: React.FC<RegistrarUsuarioProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setServerError(null);
     const newErrors: { [key: string]: string } = {};
 
     if (!formData.nombre.trim()) newErrors.nombre = 'El nombre es obligatorio.';
@@ -110,15 +115,32 @@ export const RegistrarUsuario: React.FC<RegistrarUsuarioProps> = ({
       return;
     }
 
-    setSuccess(true);
-    setTimeout(() => {
-      if (onRegisterSuccess) {
-        onRegisterSuccess(formData);
-      } else {
-        alert(`¡Usuario ${formData.nombre} registrado correctamente!`);
-        navigate('/iniciar-sesion');
-      }
-    }, 1200);
+    setSubmitting(true);
+    try {
+      await register({
+        nombre: formData.nombre.trim(),
+        apellido: formData.apellido.trim(),
+        correo: formData.correo.trim(),
+        rut: formData.rut.trim(),
+        telefono: formData.telefono.trim() ? `+56 ${formData.telefono.trim()}` : undefined,
+        password: formData.contrasena
+      });
+
+      setSuccess(true);
+      setTimeout(() => {
+        if (onRegisterSuccess) {
+          onRegisterSuccess(formData);
+        } else {
+          navigate('/');
+        }
+      }, 900);
+    } catch (err) {
+      setServerError(
+        err instanceof Error ? err.message : 'No se pudo completar el registro.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -130,7 +152,13 @@ export const RegistrarUsuario: React.FC<RegistrarUsuarioProps> = ({
 
           {success && (
             <div className="alert alert-success text-center mb-4" role="alert">
-              🎉 ¡Registro exitoso! Redirigiendo a inicio de sesion...
+              🎉 ¡Registro exitoso! Sesión iniciada correctamente, redirigiendo...
+            </div>
+          )}
+
+          {serverError && (
+            <div className="alert alert-danger mb-4" role="alert">
+              ⚠️ {serverError}
             </div>
           )}
 
@@ -310,8 +338,8 @@ export const RegistrarUsuario: React.FC<RegistrarUsuarioProps> = ({
 
             {/* Boton registrar */}
             <div className="text-center mb-3">
-              <Button type="submit" variant="register">
-                REGISTRAR
+              <Button type="submit" variant="register" disabled={submitting}>
+                {submitting ? 'REGISTRANDO...' : 'REGISTRAR'}
               </Button>
             </div>
 

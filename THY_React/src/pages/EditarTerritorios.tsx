@@ -6,16 +6,36 @@ import type { Territorio } from '../data/territorios';
 
 export interface EditarTerritoriosProps {
   territorios: Territorio[];
-  onUpdateTerritorio: (updated: Territorio) => void;
+  onUpdateTerritorio: (updated: Territorio) => Promise<Territorio> | void;
+  onDeleteTerritorio?: (id: number) => Promise<void> | void;
   onNavigateAgregarProducto?: () => void;
 }
 
 export const EditarTerritorios: React.FC<EditarTerritoriosProps> = ({
   territorios,
   onUpdateTerritorio,
+  onDeleteTerritorio,
   onNavigateAgregarProducto
 }) => {
   const [editingTerritorio, setEditingTerritorio] = useState<Territorio | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const handleDelete = async (t: Territorio) => {
+    if (!onDeleteTerritorio) return;
+    if (!window.confirm(`¿Confirmas eliminar el territorio "${t.nombre}"?`)) {
+      return;
+    }
+    setErrorMsg(null);
+    try {
+      await onDeleteTerritorio(t.id);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo eliminar el territorio (puede tener órdenes asociadas).'
+      );
+    }
+  };
 
   return (
     <main className="container py-4">
@@ -32,6 +52,12 @@ export const EditarTerritorios: React.FC<EditarTerritoriosProps> = ({
           </Link>
         )}
       </div>
+
+      {errorMsg && (
+        <div className="alert alert-danger mb-3" role="alert">
+          ⚠️ {errorMsg}
+        </div>
+      )}
 
       {/* Tabla de territorios */}
       <div className="table-responsive rounded-3 admin-table-container">
@@ -88,13 +114,24 @@ export const EditarTerritorios: React.FC<EditarTerritoriosProps> = ({
                 <td className="px-3">{t.poblacionNum.toLocaleString()}</td>
                 <td className="px-3 fw-bold price">{t.precio}</td>
                 <td className="px-3 text-center">
-                  <Button
-                    variant="outline-success"
-                    size="sm"
-                    onClick={() => setEditingTerritorio(t)}
-                  >
-                    Editar
-                  </Button>
+                  <div className="d-flex justify-content-center gap-2">
+                    <Button
+                      variant="outline-success"
+                      size="sm"
+                      onClick={() => setEditingTerritorio(t)}
+                    >
+                      Editar
+                    </Button>
+                    {onDeleteTerritorio && (
+                      <Button
+                        variant="outline-danger"
+                        size="sm"
+                        onClick={() => void handleDelete(t)}
+                      >
+                        Eliminar
+                      </Button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}
@@ -107,9 +144,18 @@ export const EditarTerritorios: React.FC<EditarTerritoriosProps> = ({
         isOpen={Boolean(editingTerritorio)}
         territorio={editingTerritorio}
         onClose={() => setEditingTerritorio(null)}
-        onSave={(updated) => {
-          onUpdateTerritorio(updated);
-          setEditingTerritorio(null);
+        onSave={async (updated) => {
+          setErrorMsg(null);
+          try {
+            await onUpdateTerritorio(updated);
+            setEditingTerritorio(null);
+          } catch (err) {
+            setErrorMsg(
+              err instanceof Error
+                ? err.message
+                : 'No se pudo actualizar el territorio.'
+            );
+          }
         }}
       />
     </main>

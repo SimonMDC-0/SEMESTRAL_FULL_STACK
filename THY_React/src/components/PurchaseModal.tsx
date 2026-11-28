@@ -1,39 +1,50 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import Button from './Button';
 import type { Territorio } from '../data/territorios';
 import type { TransaccionAdmin } from '../data/adminData';
+import type { OrdenApiRequest } from '../services/ordenService';
 import { validarEmail, validarTelefono } from '../utils/validaciones';
+import { useAuth } from '../context/AuthContext';
 
 export interface PurchaseModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit?: (tx: TransaccionAdmin) => void;
+  onSubmitOrder?: (payload: OrdenApiRequest) => Promise<TransaccionAdmin>;
   territorio: Territorio;
 }
 
 export const PurchaseModal: React.FC<PurchaseModalProps> = ({
   isOpen,
   onClose,
-  onSubmit,
+  onSubmitOrder,
   territorio
 }) => {
+  const { session, isAuthenticated } = useAuth();
   const [isSuccess, setIsSuccess] = useState(false);
+  const [createdOrder, setCreatedOrder] = useState<TransaccionAdmin | null>(null);
   const [formData, setFormData] = useState({
-    nombre: '',
-    email: '',
+    nombre: session?.nombre || '',
+    email: session?.correo || '',
     telefono: '',
+    cantidad: 1,
     metodoPago: ''
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   if (!isOpen) return null;
 
   const handleClose = () => {
     setIsSuccess(false);
+    setCreatedOrder(null);
+    setServerError(null);
     setFormData({
-      nombre: '',
-      email: '',
+      nombre: session?.nombre || '',
+      email: session?.correo || '',
       telefono: '',
+      cantidad: 1,
       metodoPago: ''
     });
     setErrors({});
@@ -44,7 +55,10 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
   ) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    setFormData((prev) => ({
+      ...prev,
+      [name]: name === 'cantidad' ? Math.max(1, parseInt(value, 10) || 1) : value
+    }));
     if (errors[name]) {
       setErrors((prev) => {
         const next = { ...prev };
@@ -54,17 +68,21 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setServerError(null);
     const newErrors: Record<string, string> = {};
 
-    if (!formData.nombre.trim()) {
+    const nombreVal = formData.nombre.trim() || session?.nombre || '';
+    const emailVal = formData.email.trim() || session?.correo || '';
+
+    if (!nombreVal) {
       newErrors.nombre = 'El nombre completo es obligatorio.';
     }
 
-    if (!formData.email.trim()) {
+    if (!emailVal) {
       newErrors.email = 'El correo electrónico es obligatorio.';
-    } else if (!validarEmail(formData.email)) {
+    } else if (!validarEmail(emailVal)) {
       newErrors.email = 'Ingrese un correo electrónico válido.';
     }
 
@@ -84,28 +102,29 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
       return;
     }
 
-    // Generar la nueva transacción fiduciaria
-    const hoy = new Date();
-    const fecha = `${String(hoy.getDate()).padStart(2, '0')}/${String(
-      hoy.getMonth() + 1
-    ).padStart(2, '0')}/${hoy.getFullYear()}`;
-    const txId = `TX-${Date.now().toString().slice(-4)}`;
-
-    const nuevaTx: TransaccionAdmin = {
-      id: txId,
-      territorio: territorio.nombre,
-      comprador: `${formData.nombre} (${formData.email})`,
-      fecha,
-      monto: territorio.precio,
-      estado: 'Pendiente'
-    };
-
-    if (onSubmit) {
-      onSubmit(nuevaTx);
+    setSubmitting(true);
+    try {
+      if (onSubmitOrder) {
+        const order = await onSubmitOrder({
+          items: [{ productoId: territorio.id, cantidad: formData.cantidad }],
+          compradorNombre: nombreVal,
+          compradorEmail: emailVal,
+          compradorTelefono: formData.telefono.trim(),
+          metodoPago: formData.metodoPago
+        });
+        setCreatedOrder(order);
+      }
+      setErrors({});
+      setIsSuccess(true);
+    } catch (err) {
+      setServerError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo procesar la orden de compra.'
+      );
+    } finally {
+      setSubmitting(false);
     }
-
-    setErrors({});
-    setIsSuccess(true);
   };
 
   return (
@@ -144,7 +163,34 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
             ></button>
           </div>
 
-          {isSuccess ? (
+          {!isAuthenticated ? (
+            <div className="modal-body p-4 text-center">
+              <div className="mb-3" style={{ fontSize: '2.5rem' }}>
+                🔐
+              </div>
+              <h5 className="fw-bold mb-2">Inicia sesión para comprar</h5>
+              <p className="text-muted small mb-4">
+                Para generar una orden de compra asociada a tu cuenta y emitir tu
+                comprobante, debes autenticarte primero.
+              </p>
+              <div className="d-flex justify-content-center gap-2">
+                <Link
+                  to="/iniciar-sesion"
+                  className="btn btn-success btn-sm px-3"
+                  onClick={handleClose}
+                >
+                  Iniciar Sesión
+                </Link>
+                <Link
+                  to="/registrar"
+                  className="btn btn-outline-success btn-sm px-3"
+                  onClick={handleClose}
+                >
+                  Crear Cuenta
+                </Link>
+              </div>
+            </div>
+          ) : isSuccess ? (
             /* Vista de confirmación / Éxito */
             <div className="modal-body p-4 text-center">
               <div className="py-2">
@@ -155,8 +201,14 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
                   className="fw-bold mb-3"
                   style={{ color: 'var(--color-primary)' }}
                 >
-                  ¡Formulario enviado correctamente!
+                  ¡Orden registrada correctamente!
                 </h4>
+                {createdOrder && (
+                  <p className="mb-2">
+                    Código de orden:{' '}
+                    <span className="badge bg-success">{createdOrder.id}</span>
+                  </p>
+                )}
                 <p
                   className="text-secondary mb-4"
                   style={{ fontSize: '0.95rem', lineHeight: '1.6' }}
@@ -172,28 +224,42 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
                   }}
                 >
                   <div className="small text-muted mb-1">
-                    Resumen de la solicitud:
+                    Resumen de la orden:
                   </div>
                   <div
                     className="fw-semibold"
                     style={{ color: 'var(--color-text)' }}
                   >
-                    {formData.nombre}
+                    {formData.nombre || session?.nombre}
                   </div>
                   <div className="text-muted small">
-                    {formData.email} • {formData.telefono}
+                    {formData.email || session?.correo} • {formData.telefono}
                   </div>
                   <div className="text-muted small mt-1">
                     Método de pago: <strong>{formData.metodoPago}</strong>
                   </div>
+                  {createdOrder && (
+                    <div className="text-success fw-bold small mt-1">
+                      Total: {createdOrder.monto} ({createdOrder.estado})
+                    </div>
+                  )}
                 </div>
-                <Button
-                  variant="success"
-                  className="px-4 py-2"
-                  onClick={handleClose}
-                >
-                  Cerrar
-                </Button>
+                <div className="d-flex justify-content-center gap-2">
+                  <Link
+                    to="/mis-ordenes"
+                    className="btn btn-outline-success px-3 py-2"
+                    onClick={handleClose}
+                  >
+                    Ver Mis Órdenes
+                  </Link>
+                  <Button
+                    variant="success"
+                    className="px-4 py-2"
+                    onClick={handleClose}
+                  >
+                    Cerrar
+                  </Button>
+                </div>
               </div>
             </div>
           ) : (
@@ -204,6 +270,12 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
                   Completa los siguientes datos para iniciar el protocolo
                   fiduciario de adquisición territorial.
                 </p>
+
+                {serverError && (
+                  <div className="alert alert-danger py-2 small mb-3" role="alert">
+                    ⚠️ {serverError}
+                  </div>
+                )}
 
                 {/* Nombre completo */}
                 <div className="mb-3">
@@ -221,7 +293,7 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
                       errors.nombre ? 'is-invalid border-danger' : ''
                     }`}
                     placeholder="Ej: Sofía Valenzuela"
-                    value={formData.nombre}
+                    value={formData.nombre || session?.nombre || ''}
                     onChange={handleInputChange}
                   />
                   {errors.nombre && (
@@ -245,7 +317,7 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
                       errors.email ? 'is-invalid border-danger' : ''
                     }`}
                     placeholder="ejemplo@twy.com"
-                    value={formData.email}
+                    value={formData.email || session?.correo || ''}
                     onChange={handleInputChange}
                   />
                   {errors.email && (
@@ -253,31 +325,53 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
                   )}
                 </div>
 
-                {/* Teléfono */}
-                <div className="mb-3">
-                  <label
-                    htmlFor="modalTelefono"
-                    className="form-label form-label-custom"
-                  >
-                    Número de Teléfono *
-                  </label>
-                  <input
-                    type="tel"
-                    id="modalTelefono"
-                    name="telefono"
-                    className={`form-control form-control-custom ${
-                      errors.telefono ? 'is-invalid border-danger' : ''
-                    }`}
-                    placeholder="+56 9 1234 5678"
-                    value={formData.telefono}
-                    onChange={handleInputChange}
-                  />
-                  {errors.telefono && (
-                    <div className="twy-error-msg">{errors.telefono}</div>
-                  )}
+                <div className="row g-3 mb-3">
+                  {/* Teléfono */}
+                  <div className="col-md-8">
+                    <label
+                      htmlFor="modalTelefono"
+                      className="form-label form-label-custom"
+                    >
+                      Número de Teléfono *
+                    </label>
+                    <input
+                      type="tel"
+                      id="modalTelefono"
+                      name="telefono"
+                      className={`form-control form-control-custom ${
+                        errors.telefono ? 'is-invalid border-danger' : ''
+                      }`}
+                      placeholder="+56 9 1234 5678"
+                      value={formData.telefono}
+                      onChange={handleInputChange}
+                    />
+                    {errors.telefono && (
+                      <div className="twy-error-msg">{errors.telefono}</div>
+                    )}
+                  </div>
+
+                  {/* Cantidad */}
+                  <div className="col-md-4">
+                    <label
+                      htmlFor="modalCantidad"
+                      className="form-label form-label-custom"
+                    >
+                      Cantidad *
+                    </label>
+                    <input
+                      type="number"
+                      id="modalCantidad"
+                      name="cantidad"
+                      min={1}
+                      max={territorio.stock ?? 10}
+                      className="form-control form-control-custom"
+                      value={formData.cantidad}
+                      onChange={handleInputChange}
+                    />
+                  </div>
                 </div>
 
-                {/* Método de pago con Bitcoin */}
+                {/* Método de pago */}
                 <div className="mb-3">
                   <label
                     htmlFor="modalMetodoPago"
@@ -315,11 +409,7 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
               </div>
 
               <div className="modal-footer custom-modal-footer">
-                <Button
-                  variant="cancel"
-                  size="sm"
-                  onClick={handleClose}
-                >
+                <Button variant="cancel" size="sm" onClick={handleClose}>
                   Cancelar
                 </Button>
                 <Button
@@ -327,8 +417,9 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
                   variant="success"
                   size="sm"
                   className="px-3"
+                  disabled={submitting}
                 >
-                  Confirmar Solicitud
+                  {submitting ? 'Procesando...' : 'Confirmar Solicitud'}
                 </Button>
               </div>
             </form>

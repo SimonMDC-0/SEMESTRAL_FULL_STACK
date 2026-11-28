@@ -4,13 +4,14 @@ import Button from '../components/Button';
 import PurchaseModal from '../components/PurchaseModal';
 import type { Territorio } from '../data/territorios';
 import type { TransaccionAdmin } from '../data/adminData';
+import type { OrdenApiRequest } from '../services/ordenService';
 
 export interface DetalleProductoProps {
   territorios?: Territorio[];
   territorio?: Territorio;
   onNavigateToProducts?: () => void;
   onNavigateToContact?: () => void;
-  onAddTransaccion?: (tx: TransaccionAdmin) => void;
+  onCreateOrden?: (payload: OrdenApiRequest) => Promise<TransaccionAdmin>;
 }
 
 export const DetalleProducto: React.FC<DetalleProductoProps> = ({
@@ -18,13 +19,12 @@ export const DetalleProducto: React.FC<DetalleProductoProps> = ({
   territorio: explicitTerritorio,
   onNavigateToProducts,
   onNavigateToContact,
-  onAddTransaccion
+  onCreateOrden
 }) => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [showPurchaseModal, setShowPurchaseModal] = useState(false);
 
-  // Obtener el territorio a mostrar según el parámetro :id de la URL o la prop directa
   const territorio =
     explicitTerritorio ||
     territorios.find((t) => t.id === Number(id)) ||
@@ -44,6 +44,8 @@ export const DetalleProducto: React.FC<DetalleProductoProps> = ({
       </main>
     );
   }
+
+  const sinStock = territorio.stock !== undefined && territorio.stock <= 0;
 
   return (
     <main className="py-5">
@@ -116,6 +118,15 @@ export const DetalleProducto: React.FC<DetalleProductoProps> = ({
               <span className="badge bg-success fs-6">
                 🏷️ {territorio.atributo || territorio.categoria}
               </span>
+              {territorio.stock !== undefined && (
+                <span
+                  className={`badge fs-6 ${
+                    sinStock ? 'bg-danger' : 'bg-secondary'
+                  }`}
+                >
+                  📦 Stock: {territorio.stock}
+                </span>
+              )}
             </div>
 
             <p
@@ -149,9 +160,10 @@ export const DetalleProducto: React.FC<DetalleProductoProps> = ({
                 variant="success"
                 size="lg"
                 className="px-4 me-md-2"
+                disabled={sinStock}
                 onClick={() => setShowPurchaseModal(true)}
               >
-                Comprar Territorio
+                {sinStock ? 'Sin Stock Disponible' : 'Comprar Territorio'}
               </Button>
               <Button
                 variant="outline-secondary"
@@ -165,11 +177,10 @@ export const DetalleProducto: React.FC<DetalleProductoProps> = ({
           </div>
         </div>
 
-        {/* Modal interactivo de compra extraído a componente independiente */}
         <PurchaseModal
           isOpen={showPurchaseModal}
           onClose={() => setShowPurchaseModal(false)}
-          onSubmit={onAddTransaccion}
+          onSubmitOrder={onCreateOrden}
           territorio={territorio}
         />
       </div>

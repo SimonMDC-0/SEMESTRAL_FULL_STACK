@@ -2,13 +2,25 @@
  * data/adminData.ts - Datos del panel de administracion de TWY
  */
 
+export interface DetalleTransaccion {
+  productoId: number;
+  productoNombre: string;
+  urlImagen: string;
+  cantidad: number;
+  precioUnitario: number;
+  subtotal: number;
+}
+
 export interface TransaccionAdmin {
   id: string;
+  numericId?: number;
   territorio: string;
   comprador: string;
   fecha: string;
   monto: string;
   estado: 'Completado' | 'Pendiente' | 'Cancelado';
+  metodoPago?: string;
+  detalles?: DetalleTransaccion[];
 }
 
 export const transaccionesIniciales: TransaccionAdmin[] = [

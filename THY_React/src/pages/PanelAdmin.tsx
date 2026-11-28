@@ -2,27 +2,32 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import StatCard from '../components/StatCard';
 import Button from '../components/Button';
-import {
-  transaccionesIniciales,
-  type TransaccionAdmin
-} from '../data/adminData';
+import type { TransaccionAdmin } from '../data/adminData';
 import type { Territorio } from '../data/territorios';
+import type { UsuarioApiResponse } from '../services/usuarioService';
 import { calcularMetricasAdmin } from '../utils/metricas';
 
 export interface PanelAdminProps {
   transacciones?: TransaccionAdmin[];
   territorios?: Territorio[];
+  usuarios?: UsuarioApiResponse[];
   onNavigateAgregarProducto?: () => void;
   onNavigateEditarTerritorios?: () => void;
-  onDeleteTransaccion?: (id: string) => void;
-  onClearTransacciones?: () => void;
+  onUpdateEstadoOrden?: (
+    numericId: number,
+    nuevoEstado: 'Completado' | 'Pendiente' | 'Cancelado'
+  ) => Promise<void> | void;
+  onDeleteTransaccion?: (id: string) => Promise<void> | void;
+  onClearTransacciones?: () => Promise<void> | void;
 }
 
 export const PanelAdmin: React.FC<PanelAdminProps> = ({
-  transacciones = transaccionesIniciales,
+  transacciones = [],
   territorios = [],
+  usuarios = [],
   onNavigateAgregarProducto,
   onNavigateEditarTerritorios,
+  onUpdateEstadoOrden,
   onDeleteTransaccion,
   onClearTransacciones
 }) => {
@@ -31,7 +36,7 @@ export const PanelAdmin: React.FC<PanelAdminProps> = ({
     territoriosActivos,
     usuariosRegistrados,
     ingresosDelMes
-  } = calcularMetricasAdmin(transacciones, territorios);
+  } = calcularMetricasAdmin(transacciones, territorios, usuarios.length);
 
   const handleDelete = (id: string, territorio: string) => {
     if (
@@ -39,7 +44,7 @@ export const PanelAdmin: React.FC<PanelAdminProps> = ({
         `¿Confirmas la eliminación de la transacción ${id} (${territorio})?`
       )
     ) {
-      onDeleteTransaccion?.(id);
+      void onDeleteTransaccion?.(id);
     }
   };
 
@@ -49,7 +54,7 @@ export const PanelAdmin: React.FC<PanelAdminProps> = ({
         '¿Estás seguro de que deseas eliminar todas las transacciones del historial? Esta acción no se puede deshacer.'
       )
     ) {
-      onClearTransacciones?.();
+      void onClearTransacciones?.();
     }
   };
 
@@ -79,13 +84,13 @@ export const PanelAdmin: React.FC<PanelAdminProps> = ({
           />
         </div>
         <div className="col-md-3">
-          <StatCard number={ingresosDelMes} label="Ingresos del Mes" />
+          <StatCard number={ingresosDelMes} label="Ingresos Totales" />
         </div>
       </div>
 
-      {/* Encabezado tabla + acciones */}
+      {/* Encabezado tabla ordenes + acciones */}
       <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-        <h2 className="form-banner mb-0">Últimas Transacciones</h2>
+        <h2 className="form-banner mb-0">Órdenes de Compra</h2>
         <div className="d-flex gap-2 flex-wrap">
           {transacciones.length > 0 && onClearTransacciones && (
             <Button
@@ -131,16 +136,16 @@ export const PanelAdmin: React.FC<PanelAdminProps> = ({
         </div>
       </div>
 
-      {/* Tabla de administracion */}
-      <div className="table-responsive rounded-3 admin-table-container">
+      {/* Tabla de administracion de ordenes */}
+      <div className="table-responsive rounded-3 admin-table-container mb-5">
         <table className="table mb-0 admin-table">
           <thead>
             <tr>
               <th scope="col" className="py-3 px-3">
-                ID Trans.
+                Código
               </th>
               <th scope="col" className="py-3 px-3">
-                Territorio
+                Territorio(s)
               </th>
               <th scope="col" className="py-3 px-3">
                 Comprador
@@ -163,7 +168,7 @@ export const PanelAdmin: React.FC<PanelAdminProps> = ({
             {transacciones.length === 0 ? (
               <tr>
                 <td colSpan={7} className="text-center py-5 text-muted">
-                  No hay transacciones registradas en este momento.
+                  No hay órdenes registradas en PostgreSQL en este momento.
                 </td>
               </tr>
             ) : (
@@ -175,15 +180,34 @@ export const PanelAdmin: React.FC<PanelAdminProps> = ({
                   <td className="px-3">{tx.fecha}</td>
                   <td className="px-3 fw-bold price">{tx.monto}</td>
                   <td className="px-3">
-                    <span
-                      className={
-                        tx.estado === 'Completado'
-                          ? 'badge-custom-success'
-                          : 'badge-custom-warning'
-                      }
-                    >
-                      {tx.estado}
-                    </span>
+                    {tx.numericId !== undefined && onUpdateEstadoOrden ? (
+                      <select
+                        className="form-select form-select-sm"
+                        style={{ minWidth: '130px' }}
+                        value={tx.estado}
+                        onChange={(e) => {
+                          const value = e.target.value as
+                            | 'Completado'
+                            | 'Pendiente'
+                            | 'Cancelado';
+                          void onUpdateEstadoOrden(tx.numericId!, value);
+                        }}
+                      >
+                        <option value="Pendiente">Pendiente</option>
+                        <option value="Completado">Completado</option>
+                        <option value="Cancelado">Cancelado</option>
+                      </select>
+                    ) : (
+                      <span
+                        className={
+                          tx.estado === 'Completado'
+                            ? 'badge-custom-success'
+                            : 'badge-custom-warning'
+                        }
+                      >
+                        {tx.estado}
+                      </span>
+                    )}
                   </td>
                   <td className="px-3 text-center">
                     <div className="d-flex justify-content-center gap-2">
@@ -192,7 +216,7 @@ export const PanelAdmin: React.FC<PanelAdminProps> = ({
                         size="sm"
                         onClick={() =>
                           alert(
-                            `Detalles de ${tx.id}:\nTerritorio: ${tx.territorio}\nComprador: ${tx.comprador}\nMonto: ${tx.monto}\nEstado: ${tx.estado}`
+                            `Detalles de ${tx.id}:\nTerritorio: ${tx.territorio}\nComprador: ${tx.comprador}\nMétodo: ${tx.metodoPago || 'N/A'}\nMonto: ${tx.monto}\nEstado: ${tx.estado}`
                           )
                         }
                       >
@@ -207,6 +231,56 @@ export const PanelAdmin: React.FC<PanelAdminProps> = ({
                         Eliminar
                       </Button>
                     </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Tabla de Usuarios Registrados */}
+      <h2 className="form-banner mb-3">Usuarios Registrados</h2>
+      <div className="table-responsive rounded-3 admin-table-container">
+        <table className="table mb-0 admin-table">
+          <thead>
+            <tr>
+              <th scope="col" className="py-3 px-3">ID</th>
+              <th scope="col" className="py-3 px-3">Nombre</th>
+              <th scope="col" className="py-3 px-3">Correo</th>
+              <th scope="col" className="py-3 px-3">RUT</th>
+              <th scope="col" className="py-3 px-3">Teléfono</th>
+              <th scope="col" className="py-3 px-3">Roles</th>
+            </tr>
+          </thead>
+          <tbody>
+            {usuarios.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="text-center py-4 text-muted">
+                  Sin usuarios disponibles.
+                </td>
+              </tr>
+            ) : (
+              usuarios.map((u) => (
+                <tr key={u.id}>
+                  <td className="px-3 fw-bold">#{u.id}</td>
+                  <td className="px-3 fw-semibold">
+                    {u.nombre} {u.apellido || ''}
+                  </td>
+                  <td className="px-3">{u.correo}</td>
+                  <td className="px-3">{u.rut}</td>
+                  <td className="px-3">{u.telefono || '-'}</td>
+                  <td className="px-3">
+                    {u.roles.map((r) => (
+                      <span
+                        key={r}
+                        className={`badge me-1 ${
+                          r === 'ROLE_ADMIN' ? 'bg-success' : 'bg-secondary'
+                        }`}
+                      >
+                        {r}
+                      </span>
+                    ))}
                   </td>
                 </tr>
               ))

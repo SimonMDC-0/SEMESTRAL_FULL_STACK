@@ -14,3 +14,4 @@ export * from './PublicLayout';
 export * from './AdminLayout';
 export * from './PurchaseModal';
 export * from './EditTerritoryModal';
+export * from './ProtectedRoute';

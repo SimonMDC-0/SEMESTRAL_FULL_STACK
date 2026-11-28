@@ -18,6 +18,7 @@ export interface Territorio {
   caracteristicas: string[];
   destacado?: boolean;
   oferta?: boolean;
+  stock?: number;
 }
 
 export const territoriosData: Territorio[] = [

@@ -4,7 +4,7 @@ import Button from '../components/Button';
 import type { Territorio } from '../data/territorios';
 
 export interface AgregarProductoProps {
-  onAddTerritorio: (newTerritorio: Territorio) => void;
+  onAddTerritorio: (newTerritorio: Territorio) => Promise<Territorio> | void;
   onNavigateBack?: () => void;
 }
 
@@ -24,6 +24,8 @@ export const AgregarProducto: React.FC<AgregarProductoProps> = ({
   const [esDestacado, setEsDestacado] = useState(false);
   const [esOferta, setEsOferta] = useState(false);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -38,11 +40,12 @@ export const AgregarProducto: React.FC<AgregarProductoProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMsg(null);
 
     if (!nombre.trim() || !descripcion.trim() || !superficie || !precio) {
-      alert('Por favor completa los campos requeridos.');
+      setErrorMsg('Por favor completa los campos requeridos.');
       return;
     }
 
@@ -54,7 +57,7 @@ export const AgregarProducto: React.FC<AgregarProductoProps> = ({
       `$${val.toLocaleString('en-US')}`;
 
     const newTerritory: Territorio = {
-      id: Date.now(),
+      id: 0,
       nombre: nombre.trim(),
       superficie: `${supNum.toLocaleString()} km²`,
       superficieNum: supNum,
@@ -72,12 +75,21 @@ export const AgregarProducto: React.FC<AgregarProductoProps> = ({
         `Atributo clave: ${atributo || 'Alta plusvalía internacional'}`
       ],
       destacado: esDestacado,
-      oferta: esOferta
+      oferta: esOferta,
+      stock: 10
     };
 
-    onAddTerritorio(newTerritory);
-    alert('¡Territorio agregado exitosamente!');
-    handleBack();
+    setSubmitting(true);
+    try {
+      await onAddTerritorio(newTerritory);
+      handleBack();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Error al guardar el territorio.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -86,6 +98,12 @@ export const AgregarProducto: React.FC<AgregarProductoProps> = ({
         <div className="add-product-container">
           {/* Titulo del formulario */}
           <h1 className="form-banner">Agregar Territorio</h1>
+
+          {errorMsg && (
+            <div className="alert alert-danger mb-3" role="alert">
+              ⚠️ {errorMsg}
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} noValidate>
             {/* Seccion: Informacion principal */}
@@ -327,8 +345,8 @@ export const AgregarProducto: React.FC<AgregarProductoProps> = ({
               <Button variant="cancel" onClick={handleBack}>
                 Cancelar
               </Button>
-              <Button type="submit" variant="register">
-                Guardar Territorio
+              <Button type="submit" variant="register" disabled={submitting}>
+                {submitting ? 'Guardando...' : 'Guardar Territorio'}
               </Button>
             </div>
           </form>

@@ -1,6 +1,7 @@
 import React from 'react';
-import { NavLink, Link } from 'react-router-dom';
+import { NavLink, Link, useNavigate } from 'react-router-dom';
 import ThemeToggle from './ThemeToggle';
+import { useAuth } from '../context/AuthContext';
 
 export interface PublicHeaderProps {
   currentPage?: string;
@@ -8,6 +9,14 @@ export interface PublicHeaderProps {
 }
 
 export const PublicHeader: React.FC<PublicHeaderProps> = () => {
+  const { session, isAuthenticated, isAdmin, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = () => {
+    logout();
+    navigate('/');
+  };
+
   return (
     <header className="d-flex flex-wrap align-items-center justify-content-between py-2 px-4 mb-4 border-bottom sticky-top">
       {/* Logo */}
@@ -94,18 +103,58 @@ export const PublicHeader: React.FC<PublicHeaderProps> = () => {
               Contacto
             </NavLink>
           </li>
+          {isAuthenticated && (
+            <li>
+              <NavLink
+                to="/mis-ordenes"
+                className={({ isActive }) =>
+                  `nav-link px-2 ${
+                    isActive ? 'text-success fw-bold text-decoration-underline' : ''
+                  }`
+                }
+              >
+                Mis Órdenes
+              </NavLink>
+            </li>
+          )}
         </ul>
       </nav>
 
       {/* Botones de sesion y selector de tema */}
-      <div className="col-md-3 text-end d-flex align-items-center justify-content-end gap-2">
+      <div className="col-md-3 text-end d-flex align-items-center justify-content-end gap-2 flex-wrap">
         <ThemeToggle />
-        <Link to="/iniciar-sesion" className="btn btn-outline-success btn-sm">
-          Iniciar Sesion
-        </Link>
-        <Link to="/registrar" className="btn btn-success btn-sm">
-          Registrar
-        </Link>
+        {isAuthenticated && session ? (
+          <>
+            <span
+              className="small fw-semibold text-truncate"
+              style={{ maxWidth: '140px', color: 'var(--color-text)' }}
+              title={session.correo}
+            >
+              👤 {session.nombre}
+            </span>
+            {isAdmin && (
+              <Link to="/panel-admin" className="btn btn-success btn-sm">
+                Panel Admin
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="btn btn-outline-danger btn-sm"
+            >
+              Salir
+            </button>
+          </>
+        ) : (
+          <>
+            <Link to="/iniciar-sesion" className="btn btn-outline-success btn-sm">
+              Iniciar Sesion
+            </Link>
+            <Link to="/registrar" className="btn btn-success btn-sm">
+              Registrar
+            </Link>
+          </>
+        )}
       </div>
     </header>
   );

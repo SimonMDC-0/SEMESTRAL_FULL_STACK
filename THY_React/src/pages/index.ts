@@ -9,3 +9,4 @@ export * from './RegistrarUsuario';
 export * from './PanelAdmin';
 export * from './AgregarProducto';
 export * from './EditarTerritorios';
+export * from './MisOrdenes';

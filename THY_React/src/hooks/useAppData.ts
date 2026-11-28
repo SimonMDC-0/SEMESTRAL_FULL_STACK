@@ -1,80 +1,180 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { territoriosData, type Territorio } from '../data/territorios';
-import { transaccionesIniciales, type TransaccionAdmin } from '../data/adminData';
+import type { TransaccionAdmin } from '../data/adminData';
+import * as productoService from '../services/productoService';
+import * as ordenService from '../services/ordenService';
+import * as usuarioService from '../services/usuarioService';
+import type { OrdenApiRequest } from '../services/ordenService';
+import type { UsuarioApiResponse } from '../services/usuarioService';
+import { ApiError } from '../services/api';
 
-export function useAppData() {
-  const [territorios, setTerritorios] = useState<Territorio[]>(() => {
+export function useAppData(isAuthenticated: boolean, isAdmin: boolean) {
+  const [territorios, setTerritorios] = useState<Territorio[]>([]);
+  const [transacciones, setTransacciones] = useState<TransaccionAdmin[]>([]);
+  const [usuarios, setUsuarios] = useState<UsuarioApiResponse[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [apiError, setApiError] = useState<string | null>(null);
+
+  const loadProductos = useCallback(async () => {
     try {
-      const saved = localStorage.getItem('twy_territorios');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
+      const data = await productoService.getProductos();
+      setTerritorios(data);
+      setApiError(null);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 0) {
+        setApiError(err.message);
+        setTerritorios((prev) => (prev.length > 0 ? prev : territoriosData));
+      } else {
+        setApiError(
+          err instanceof Error ? err.message : 'Error al cargar productos.'
+        );
       }
-    } catch {
-      // ignore
     }
-    return territoriosData;
-  });
+  }, []);
 
-  const [transacciones, setTransacciones] = useState<TransaccionAdmin[]>(() => {
-    try {
-      const saved = localStorage.getItem('twy_transacciones');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
+  useEffect(() => {
+    let active = true;
+
+    const loadAll = async () => {
+      try {
+        const prods = await productoService.getProductos();
+        if (active) {
+          setTerritorios(prods);
+          setApiError(null);
+        }
+      } catch (err) {
+        if (active) {
+          if (err instanceof ApiError && err.status === 0) {
+            setApiError(err.message);
+            setTerritorios((prev) => (prev.length > 0 ? prev : territoriosData));
+          } else {
+            setApiError(
+              err instanceof Error ? err.message : 'Error al cargar productos.'
+            );
+          }
+        }
       }
-    } catch {
-      // ignore
-    }
-    return transaccionesIniciales;
-  });
 
-  // Guardar modificaciones de territorios en localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem('twy_territorios', JSON.stringify(territorios));
-    } catch {
-      // ignore
-    }
-  }, [territorios]);
+      if (isAdmin) {
+        try {
+          const [ordenes, users] = await Promise.all([
+            ordenService.getAllOrdenes(),
+            usuarioService.getAllUsuarios()
+          ]);
+          if (active) {
+            setTransacciones(ordenes);
+            setUsuarios(users);
+          }
+        } catch {
+          if (active) {
+            setTransacciones([]);
+            setUsuarios([]);
+          }
+        }
+      } else if (isAuthenticated) {
+        try {
+          const misOrdenes = await ordenService.getMisOrdenes();
+          if (active) {
+            setTransacciones(misOrdenes);
+            setUsuarios([]);
+          }
+        } catch {
+          if (active) {
+            setTransacciones([]);
+            setUsuarios([]);
+          }
+        }
+      } else if (active) {
+        setTransacciones([]);
+        setUsuarios([]);
+      }
 
-  // Guardar transacciones en localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem('twy_transacciones', JSON.stringify(transacciones));
-    } catch {
-      // ignore
-    }
-  }, [transacciones]);
+      if (active) {
+        setLoading(false);
+      }
+    };
 
-  const handleAddTerritorio = (nuevo: Territorio) => {
-    setTerritorios((prev) => [nuevo, ...prev]);
+    void loadAll();
+
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, isAdmin]);
+
+  const handleAddTerritorio = async (nuevo: Territorio): Promise<Territorio> => {
+    const creado = await productoService.createProducto(nuevo);
+    setTerritorios((prev) => [creado, ...prev]);
+    return creado;
   };
 
-  const handleUpdateTerritorio = (actualizado: Territorio) => {
-    setTerritorios((prev) =>
-      prev.map((item) => (item.id === actualizado.id ? actualizado : item))
+  const handleUpdateTerritorio = async (
+    actualizado: Territorio
+  ): Promise<Territorio> => {
+    const updated = await productoService.updateProducto(
+      actualizado.id,
+      actualizado
     );
+    setTerritorios((prev) =>
+      prev.map((item) => (item.id === updated.id ? updated : item))
+    );
+    return updated;
   };
 
-  const handleAddTransaccion = (nuevaTx: TransaccionAdmin) => {
-    setTransacciones((prev) => [nuevaTx, ...prev]);
+  const handleDeleteTerritorio = async (id: number): Promise<void> => {
+    await productoService.deleteProducto(id);
+    setTerritorios((prev) => prev.filter((item) => item.id !== id));
   };
 
-  const handleDeleteTransaccion = (id: string) => {
+  const handleCreateOrden = async (
+    payload: OrdenApiRequest
+  ): Promise<TransaccionAdmin> => {
+    const creada = await ordenService.crearOrden(payload);
+    setTransacciones((prev) => [creada, ...prev]);
+    await loadProductos();
+    return creada;
+  };
+
+  const handleUpdateEstadoOrden = async (
+    numericId: number,
+    nuevoEstado: 'Completado' | 'Pendiente' | 'Cancelado'
+  ): Promise<void> => {
+    const actualizada = await ordenService.actualizarEstadoOrden(
+      numericId,
+      ordenService.mapEstadoToApi(nuevoEstado)
+    );
+    setTransacciones((prev) =>
+      prev.map((tx) => (tx.numericId === numericId ? actualizada : tx))
+    );
+    await loadProductos();
+  };
+
+  const handleDeleteTransaccion = async (id: string): Promise<void> => {
+    const target = transacciones.find((tx) => tx.id === id);
+    if (target?.numericId !== undefined) {
+      await ordenService.eliminarOrden(target.numericId);
+    }
     setTransacciones((prev) => prev.filter((tx) => tx.id !== id));
   };
 
-  const handleClearTransacciones = () => {
+  const handleClearTransacciones = async (): Promise<void> => {
+    const ids = transacciones
+      .map((tx) => tx.numericId)
+      .filter((id): id is number => id !== undefined);
+    await Promise.all(ids.map((id) => ordenService.eliminarOrden(id)));
     setTransacciones([]);
   };
 
   return {
     territorios,
     transacciones,
+    usuarios,
+    loading,
+    apiError,
     handleAddTerritorio,
     handleUpdateTerritorio,
-    handleAddTransaccion,
+    handleDeleteTerritorio,
+    handleCreateOrden,
+    handleUpdateEstadoOrden,
     handleDeleteTransaccion,
     handleClearTransacciones
   };

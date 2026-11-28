@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Button from '../components/Button';
 import { validarEmail } from '../utils/validaciones';
+import { useAuth } from '../context/AuthContext';
 
 export interface IniciarSesionProps {
   onNavigateRegister?: () => void;
@@ -13,13 +14,20 @@ export const IniciarSesion: React.FC<IniciarSesionProps> = ({
   onLoginSuccess
 }) => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(false);
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const from = (location.state as { from?: string } | null)?.from;
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setServerError(null);
     const newErrors: { email?: string; password?: string } = {};
 
     if (!email.trim()) {
@@ -39,12 +47,26 @@ export const IniciarSesion: React.FC<IniciarSesionProps> = ({
       return;
     }
 
-    // Iniciar sesion
-    if (onLoginSuccess) {
-      onLoginSuccess(email);
-    } else {
-      alert(`¡Bienvenido de vuelta, ${email}!`);
-      navigate('/');
+    setSubmitting(true);
+    try {
+      const session = await login({ correo: email.trim(), password });
+      if (onLoginSuccess) {
+        onLoginSuccess(session.correo);
+      } else if (from) {
+        navigate(from, { replace: true });
+      } else if (session.roles.includes('ROLE_ADMIN')) {
+        navigate('/panel-admin', { replace: true });
+      } else {
+        navigate('/', { replace: true });
+      }
+    } catch (err) {
+      setServerError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo iniciar sesión. Verifica tus credenciales.'
+      );
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -54,6 +76,12 @@ export const IniciarSesion: React.FC<IniciarSesionProps> = ({
         <div className="register-container">
           {/* Titulo del formulario */}
           <div className="form-banner">Iniciar Sesion</div>
+
+          {serverError && (
+            <div className="alert alert-danger mb-4" role="alert">
+              ⚠️ {serverError}
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} noValidate>
             {/* Campo correo */}
@@ -134,8 +162,8 @@ export const IniciarSesion: React.FC<IniciarSesionProps> = ({
 
             {/* Boton enviar */}
             <div className="d-grid mb-3">
-              <Button type="submit" variant="register">
-                Ingresar
+              <Button type="submit" variant="register" disabled={submitting}>
+                {submitting ? 'Ingresando...' : 'Ingresar'}
               </Button>
             </div>
 

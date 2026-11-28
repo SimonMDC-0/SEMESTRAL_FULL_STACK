@@ -1,11 +1,7 @@
 /**
  * utils/metricas.ts - Funciones de cálculo y agregación para métricas administrativas
  */
-import {
-  metricasAdmin,
-  transaccionesIniciales,
-  type TransaccionAdmin
-} from '../data/adminData';
+import type { TransaccionAdmin } from '../data/adminData';
 import type { Territorio } from '../data/territorios';
 
 export interface MetricasCalculadas {
@@ -16,40 +12,41 @@ export interface MetricasCalculadas {
 }
 
 /**
- * Calcula las métricas reactivas del panel de administración a partir de
- * las transacciones y el catálogo de territorios actuales.
+ * Calcula las métricas del panel de administración a partir de las órdenes,
+ * catálogo de territorios y usuarios reales obtenidos desde Spring Boot.
  */
 export function calcularMetricasAdmin(
-  transacciones: TransaccionAdmin[] = transaccionesIniciales,
-  territorios: Territorio[] = []
+  transacciones: TransaccionAdmin[] = [],
+  territorios: Territorio[] = [],
+  usuariosCount = 0
 ): MetricasCalculadas {
-  const baseVendidos = metricasAdmin.territoriosVendidos;
-  const nuevasTxCount = Math.max(
-    0,
-    transacciones.length - transaccionesIniciales.length
+  const ordenesValidas = transacciones.filter(
+    (tx) => tx.estado !== 'Cancelado'
   );
-  const territoriosVendidos = baseVendidos + nuevasTxCount;
 
-  const territoriosActivos =
-    territorios.length > 0
-      ? territorios.length
-      : metricasAdmin.territoriosActivos;
+  const territoriosVendidos = ordenesValidas.reduce((acc, tx) => {
+    if (tx.detalles && tx.detalles.length > 0) {
+      return acc + tx.detalles.reduce((sum, d) => sum + d.cantidad, 0);
+    }
+    return acc + 1;
+  }, 0);
 
-  const nuevosIngresos = transacciones
-    .slice(0, nuevasTxCount)
-    .reduce((acc, tx) => {
-      const num = Number(tx.monto.replace(/[^0-9]/g, ''));
-      return acc + (isNaN(num) ? 0 : num);
-    }, 0);
+  const territoriosActivos = territorios.length;
 
-  const baseMillones = 12.5;
-  const totalMillones = baseMillones + nuevosIngresos / 1000000;
-  const ingresosDelMes = `$${totalMillones.toFixed(1)}M`;
+  const totalIngresos = ordenesValidas.reduce((acc, tx) => {
+    const num = Number(tx.monto.replace(/[^0-9]/g, ''));
+    return acc + (Number.isNaN(num) ? 0 : num);
+  }, 0);
+
+  const ingresosDelMes =
+    totalIngresos >= 1_000_000
+      ? `$${(totalIngresos / 1_000_000).toFixed(1)}M`
+      : `$${totalIngresos.toLocaleString('en-US')}`;
 
   return {
     territoriosVendidos,
     territoriosActivos,
-    usuariosRegistrados: metricasAdmin.usuariosRegistrados,
+    usuariosRegistrados: usuariosCount.toLocaleString('en-US'),
     ingresosDelMes
   };
 }
