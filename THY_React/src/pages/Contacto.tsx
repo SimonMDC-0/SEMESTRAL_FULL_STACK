@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Button from '../components/Button';
 import { validarEmail, validarTelefono } from '../utils/validaciones';
+import { apiSendContacto } from '../services/api';
 
 export interface ContactoProps {
   onNavigateHome?: () => void;
@@ -18,6 +19,7 @@ export const Contacto: React.FC<ContactoProps> = () => {
 
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [submitted, setSubmitted] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
@@ -25,13 +27,12 @@ export const Contacto: React.FC<ContactoProps> = () => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
 
-    // Limpiar error al escribir
     if (errors[name]) {
       setErrors((prev) => ({ ...prev, [name]: '' }));
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const newErrors: { [key: string]: string } = {};
 
@@ -62,7 +63,15 @@ export const Contacto: React.FC<ContactoProps> = () => {
       return;
     }
 
-    // Éxito
+    setLoading(true);
+    try {
+      await apiSendContacto(formData);
+    } catch {
+      // Si el backend no esta levantado, no bloqueamos el feedback visual
+    } finally {
+      setLoading(false);
+    }
+
     setSubmitted(true);
     setFormData({
       nombre: '',
@@ -195,8 +204,8 @@ export const Contacto: React.FC<ContactoProps> = () => {
 
             {/* Boton enviar */}
             <div className="d-grid mb-3">
-              <Button type="submit" variant="register">
-                Enviar Mensaje
+              <Button type="submit" variant="register" disabled={loading}>
+                {loading ? 'Enviando...' : 'Enviar Mensaje'}
               </Button>
             </div>
 

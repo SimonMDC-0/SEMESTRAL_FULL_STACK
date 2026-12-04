@@ -1,6 +1,7 @@
 import React from 'react';
-import { NavLink, Link } from 'react-router-dom';
+import { NavLink, Link, useNavigate } from 'react-router-dom';
 import ThemeToggle from './ThemeToggle';
+import { useAuth } from '../context/useAuth';
 
 export interface AdminHeaderProps {
   currentPage?: string;
@@ -8,6 +9,14 @@ export interface AdminHeaderProps {
 }
 
 export const AdminHeader: React.FC<AdminHeaderProps> = () => {
+  const { logout, session } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = () => {
+    logout();
+    navigate('/');
+  };
+
   return (
     <header className="d-flex flex-wrap align-items-center justify-content-between py-2 px-4 mb-4 border-bottom sticky-top">
       {/* Logo Admin */}
@@ -74,9 +83,18 @@ export const AdminHeader: React.FC<AdminHeaderProps> = () => {
       {/* Selector de tema y cerrar sesion */}
       <div className="col-md-3 text-end d-flex align-items-center justify-content-end gap-2">
         <ThemeToggle />
-        <Link to="/" className="btn btn-outline-success btn-sm">
+        {session && (
+          <span className="small text-muted d-none d-lg-inline">
+            {session.nombre}
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="btn btn-outline-success btn-sm"
+        >
           Cerrar Sesion
-        </Link>
+        </button>
       </div>
     </header>
   );

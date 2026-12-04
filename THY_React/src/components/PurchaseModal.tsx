@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import Button from './Button';
 import type { Territorio } from '../data/territorios';
-import type { TransaccionAdmin } from '../data/adminData';
+import type { TransaccionPayload } from '../hooks/useAppData';
 import { validarEmail, validarTelefono } from '../utils/validaciones';
 
 export interface PurchaseModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit?: (tx: TransaccionAdmin) => void;
+  onSubmit?: (tx: TransaccionPayload) => void;
   territorio: Territorio;
 }
 
@@ -91,12 +91,18 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
     ).padStart(2, '0')}/${hoy.getFullYear()}`;
     const txId = `TX-${Date.now().toString().slice(-4)}`;
 
-    const nuevaTx: TransaccionAdmin = {
+    const nuevaTx: TransaccionPayload = {
       id: txId,
+      territorioId: territorio.id,
       territorio: territorio.nombre,
       comprador: `${formData.nombre} (${formData.email})`,
+      compradorNombre: formData.nombre,
+      compradorEmail: formData.email,
+      compradorTelefono: formData.telefono,
+      metodoPago: formData.metodoPago,
       fecha,
       monto: territorio.precio,
+      montoNum: territorio.precioNum,
       estado: 'Pendiente'
     };
 

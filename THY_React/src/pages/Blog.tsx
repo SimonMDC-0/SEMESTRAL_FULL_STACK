@@ -1,13 +1,27 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Card from '../components/Card';
 import CardImage from '../components/CardImage';
-import { articulosBlogData } from '../data/blogData';
+import { articulosBlogData, type ArticuloBlog } from '../data/blogData';
+import { apiFetchBlog } from '../services/api';
 
 export const Blog: React.FC = () => {
+  const [articles, setArticles] = useState<ArticuloBlog[]>(articulosBlogData);
   const [selectedCategory, setSelectedCategory] = useState<string>('todos');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  const filteredArticles = articulosBlogData.filter((art) => {
+  useEffect(() => {
+    apiFetchBlog()
+      .then((data) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setArticles(data);
+        }
+      })
+      .catch(() => {
+        // Mantiene articulos locales si el backend no esta activo
+      });
+  }, []);
+
+  const filteredArticles = articles.filter((art) => {
     const matchesCategory =
       selectedCategory === 'todos' || art.categoria === selectedCategory;
     const matchesSearch =

@@ -6,7 +6,7 @@ import type { Territorio } from '../data/territorios';
 
 export interface EditarTerritoriosProps {
   territorios: Territorio[];
-  onUpdateTerritorio: (updated: Territorio) => void;
+  onUpdateTerritorio: (updated: Territorio) => Promise<void> | void;
   onNavigateAgregarProducto?: () => void;
 }
 
@@ -107,9 +107,13 @@ export const EditarTerritorios: React.FC<EditarTerritoriosProps> = ({
         isOpen={Boolean(editingTerritorio)}
         territorio={editingTerritorio}
         onClose={() => setEditingTerritorio(null)}
-        onSave={(updated) => {
-          onUpdateTerritorio(updated);
-          setEditingTerritorio(null);
+        onSave={async (updated) => {
+          try {
+            await onUpdateTerritorio(updated);
+            setEditingTerritorio(null);
+          } catch (err) {
+            alert(err instanceof Error ? err.message : 'Error al actualizar el territorio.');
+          }
         }}
       />
     </main>

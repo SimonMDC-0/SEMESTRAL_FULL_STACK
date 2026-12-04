@@ -4,7 +4,7 @@ import Button from '../components/Button';
 import type { Territorio } from '../data/territorios';
 
 export interface AgregarProductoProps {
-  onAddTerritorio: (newTerritorio: Territorio) => void;
+  onAddTerritorio: (newTerritorio: Territorio) => Promise<void> | void;
   onNavigateBack?: () => void;
 }
 
@@ -38,7 +38,7 @@ export const AgregarProducto: React.FC<AgregarProductoProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!nombre.trim() || !descripcion.trim() || !superficie || !precio) {
@@ -75,9 +75,13 @@ export const AgregarProducto: React.FC<AgregarProductoProps> = ({
       oferta: esOferta
     };
 
-    onAddTerritorio(newTerritory);
-    alert('¡Territorio agregado exitosamente!');
-    handleBack();
+    try {
+      await onAddTerritorio(newTerritory);
+      alert('¡Territorio agregado exitosamente!');
+      handleBack();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Error al guardar el territorio.');
+    }
   };
 
   return (

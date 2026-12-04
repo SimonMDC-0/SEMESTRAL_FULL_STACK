@@ -1,4 +1,5 @@
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext';
 import PublicLayout from './components/PublicLayout';
 import AdminLayout from './components/AdminLayout';
 import Home from './pages/Home';
@@ -14,10 +15,11 @@ import AgregarProducto from './pages/AgregarProducto';
 import EditarTerritorios from './pages/EditarTerritorios';
 import { useAppData } from './hooks/useAppData';
 
-export function App() {
+function AppRoutes() {
   const {
     territorios,
     transacciones,
+    refreshTransacciones,
     handleAddTerritorio,
     handleUpdateTerritorio,
     handleAddTransaccion,
@@ -28,7 +30,7 @@ export function App() {
   return (
     <HashRouter>
       <Routes>
-        {/* Rutas Públicas (con Header y Footer de cliente) */}
+        {/* Rutas Publicas (con Header y Footer de cliente) */}
         <Route element={<PublicLayout />}>
           <Route path="/" element={<Home territorios={territorios} />} />
           <Route
@@ -52,7 +54,7 @@ export function App() {
         </Route>
 
         {/* Rutas Administrativas (con Header y Footer de admin) */}
-        <Route element={<AdminLayout />}>
+        <Route element={<AdminLayout onAdminAuthenticated={refreshTransacciones} />}>
           <Route
             path="/panel-admin"
             element={
@@ -79,10 +81,18 @@ export function App() {
           />
         </Route>
 
-        {/* Redirección para rutas no encontradas (404) */}
+        {/* Redireccion para rutas no encontradas (404) */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </HashRouter>
+  );
+}
+
+export function App() {
+  return (
+    <AuthProvider>
+      <AppRoutes />
+    </AuthProvider>
   );
 }
 

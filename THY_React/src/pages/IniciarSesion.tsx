@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Button from '../components/Button';
 import { validarEmail } from '../utils/validaciones';
+import { useAuth } from '../context/useAuth';
 
 export interface IniciarSesionProps {
   onNavigateRegister?: () => void;
@@ -13,13 +14,17 @@ export const IniciarSesion: React.FC<IniciarSesionProps> = ({
   onLoginSuccess
 }) => {
   const navigate = useNavigate();
+  const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(false);
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
+  const [serverError, setServerError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setServerError('');
     const newErrors: { email?: string; password?: string } = {};
 
     if (!email.trim()) {
@@ -39,12 +44,24 @@ export const IniciarSesion: React.FC<IniciarSesionProps> = ({
       return;
     }
 
-    // Iniciar sesion
-    if (onLoginSuccess) {
-      onLoginSuccess(email);
-    } else {
-      alert(`¡Bienvenido de vuelta, ${email}!`);
-      navigate('/');
+    setLoading(true);
+    try {
+      const auth = await login(email, password);
+      if (onLoginSuccess) {
+        onLoginSuccess(auth.correo);
+      } else if (auth.roles?.includes('ROLE_ADMIN')) {
+        navigate('/panel-admin');
+      } else {
+        navigate('/');
+      }
+    } catch (err) {
+      setServerError(
+        err instanceof Error
+          ? err.message
+          : 'No fue posible iniciar sesion. Verifica que el backend este activo.'
+      );
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -54,6 +71,12 @@ export const IniciarSesion: React.FC<IniciarSesionProps> = ({
         <div className="register-container">
           {/* Titulo del formulario */}
           <div className="form-banner">Iniciar Sesion</div>
+
+          {serverError && (
+            <div className="alert alert-danger text-center mb-4" role="alert">
+              {serverError}
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} noValidate>
             {/* Campo correo */}
@@ -134,8 +157,8 @@ export const IniciarSesion: React.FC<IniciarSesionProps> = ({
 
             {/* Boton enviar */}
             <div className="d-grid mb-3">
-              <Button type="submit" variant="register">
-                Ingresar
+              <Button type="submit" variant="register" disabled={loading}>
+                {loading ? 'Ingresando...' : 'Ingresar'}
               </Button>
             </div>
 
