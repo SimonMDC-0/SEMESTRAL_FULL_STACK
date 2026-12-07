@@ -1,34 +1,66 @@
+/**
+ * components/Carousel.tsx - Carrusel principal (Hero) de la pagina de inicio.
+ * Las diapositivas provienen de PostgreSQL a traves de GET /api/carrusel.
+ */
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Button from './Button';
-import { slides, type CarouselSlide } from '../data/carouselData';
+import type { CarouselSlide } from '../data/carouselData';
+import { apiFetchCarrusel } from '../services/api';
 
 export type { CarouselSlide };
 
 export interface CarouselProps {
+  slides?: CarouselSlide[];
   onNavigateToProducts?: () => void;
   interval?: number;
 }
 
 export const Carousel: React.FC<CarouselProps> = ({
+  slides: propSlides,
   onNavigateToProducts,
-  interval = 2500
+  interval = 3500
 }) => {
   const navigate = useNavigate();
+  const [fetchedSlides, setFetchedSlides] = useState<CarouselSlide[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
+  // Si no se pasan diapositivas por prop, se consultan directamente al backend
+  useEffect(() => {
+    if (propSlides) return;
+    let active = true;
+    // [BACKEND] GET /api/carrusel -> Carga diapositivas desde PostgreSQL
+    apiFetchCarrusel()
+      .then((data) => {
+        if (active) setFetchedSlides(data);
+      })
+      .catch(() => {
+        // Ignorado si el backend no responde
+      });
+    return () => {
+      active = false;
+    };
+  }, [propSlides]);
+
+  const slides = propSlides ?? fetchedSlides;
   const handleGoToProducts = onNavigateToProducts || (() => navigate('/productos'));
 
   useEffect(() => {
-    if (isPaused) return;
+    if (isPaused || slides.length <= 1) return;
 
     const timer = setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % slides.length);
     }, interval);
 
     return () => clearInterval(timer);
-  }, [isPaused, interval]);
+  }, [isPaused, interval, slides.length]);
+
+  if (slides.length === 0) {
+    return null;
+  }
+
+  const safeIndex = activeIndex % slides.length;
 
   const handlePrev = () => {
     setActiveIndex((prev) => (prev - 1 + slides.length) % slides.length);
@@ -46,10 +78,10 @@ export const Carousel: React.FC<CarouselProps> = ({
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
       >
-        {/* Diapositivas */}
+        {/* Diapositivas obtenidas desde PostgreSQL */}
         <div className="carousel-inner rounded-3 border">
           {slides.map((slide, idx) => {
-            const isActive = idx === activeIndex;
+            const isActive = idx === safeIndex;
             return (
               <div
                 key={slide.id}
@@ -81,6 +113,10 @@ export const Carousel: React.FC<CarouselProps> = ({
                         alt={slide.imageAlt}
                         className="w-100 h-100 object-fit-cover"
                         style={{ minHeight: '260px', maxHeight: '320px', objectFit: 'cover' }}
+                        onError={(e) => {
+                          const target = e.target as HTMLImageElement;
+                          target.src = '/img/world.png';
+                        }}
                       />
                     </div>
                   </div>
@@ -120,8 +156,8 @@ export const Carousel: React.FC<CarouselProps> = ({
               type="button"
               data-bs-target="#carouselPrincipal"
               data-bs-slide-to={idx}
-              className={idx === activeIndex ? 'active' : ''}
-              aria-current={idx === activeIndex ? 'true' : undefined}
+              className={idx === safeIndex ? 'active' : ''}
+              aria-current={idx === safeIndex ? 'true' : undefined}
               aria-label={`Ir a diapositiva ${idx + 1}`}
               onClick={() => setActiveIndex(idx)}
             ></button>

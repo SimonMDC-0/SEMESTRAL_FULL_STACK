@@ -1,7 +1,13 @@
+/**
+ * services/api.ts - Cliente HTTP centralizado para comunicarse con el backend Spring Boot.
+ * Todas las consultas a PostgreSQL y operaciones protegidas con JWT pasan por este archivo.
+ */
 import type { Territorio } from '../data/territorios';
 import type { TransaccionAdmin } from '../data/adminData';
 import type { ArticuloBlog } from '../data/blogData';
+import type { CarouselSlide } from '../data/carouselData';
 
+// URL base de la API REST del backend (puerto 4040 segun configuracion del servidor)
 export const API_BASE_URL =
   import.meta.env.VITE_API_URL || 'http://localhost:4040/api';
 
@@ -34,10 +40,13 @@ export interface ContactPayload {
 
 export interface AdminMetricas {
   territoriosActivos: number;
+  territoriosVendidos: number;
   totalTransacciones: number;
   usuariosRegistrados: number;
+  ingresosDelMes: string;
 }
 
+/** Recupera la sesion JWT guardada en localStorage (si existe) */
 export function getStoredAuth(): AuthSession | null {
   try {
     const raw = localStorage.getItem(AUTH_STORAGE_KEY);
@@ -50,6 +59,7 @@ export function getStoredAuth(): AuthSession | null {
   return null;
 }
 
+/** Guarda el token JWT y datos basicos del usuario en localStorage */
 export function setStoredAuth(session: AuthSession): void {
   try {
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
@@ -58,6 +68,7 @@ export function setStoredAuth(session: AuthSession): void {
   }
 }
 
+/** Elimina la sesion JWT de localStorage al cerrar sesion */
 export function clearStoredAuth(): void {
   try {
     localStorage.removeItem(AUTH_STORAGE_KEY);
@@ -66,6 +77,7 @@ export function clearStoredAuth(): void {
   }
 }
 
+/** Construye los headers HTTP incluyendo Authorization: Bearer <token> si hay sesion */
 function getAuthHeaders(includeJson = true): HeadersInit {
   const headers: Record<string, string> = {};
   if (includeJson) {
@@ -78,6 +90,7 @@ function getAuthHeaders(includeJson = true): HeadersInit {
   return headers;
 }
 
+/** Extrae el mensaje de error JSON devuelto por GlobalExceptionHandler o SecurityConfig */
 async function parseErrorMessage(res: Response, fallback: string): Promise<string> {
   try {
     const data = await res.json();
@@ -90,13 +103,17 @@ async function parseErrorMessage(res: Response, fallback: string): Promise<strin
   } catch {
     // ignore json parse error
   }
-  if (res.status === 401) return 'No autorizado. Verifica tus credenciales.';
-  if (res.status === 403) return 'Acceso denegado. Se requiere rol de administrador.';
+  if (res.status === 401) return 'No autorizado. Verifica tus credenciales o inicia sesion nuevamente.';
+  if (res.status === 403) return 'Acceso denegado. Se requiere rol de administrador (ROLE_ADMIN).';
+  if (res.status === 404) return 'Recurso no encontrado en la base de datos.';
   return fallback;
 }
 
-/* -- Autenticacion ---------------------------------------- */
+/* ============================================================
+   1. AUTENTICACION JWT (/api/auth)
+   ============================================================ */
 
+/** [BACKEND] POST /api/auth/login -> Valida credenciales en PostgreSQL y guarda JWT */
 export async function apiLogin(correo: string, password: string): Promise<AuthSession> {
   const res = await fetch(`${API_BASE_URL}/auth/login`, {
     method: 'POST',
@@ -111,6 +128,7 @@ export async function apiLogin(correo: string, password: string): Promise<AuthSe
   return data;
 }
 
+/** [BACKEND] POST /api/auth/register -> Registra cliente con ROLE_CLIENTE y guarda JWT */
 export async function apiRegister(payload: RegisterPayload): Promise<AuthSession> {
   const res = await fetch(`${API_BASE_URL}/auth/register`, {
     method: 'POST',
@@ -125,8 +143,24 @@ export async function apiRegister(payload: RegisterPayload): Promise<AuthSession
   return data;
 }
 
-/* -- Territorios ------------------------------------------ */
+/* ============================================================
+   2. CARRUSEL PRINCIPAL (/api/carrusel)
+   ============================================================ */
 
+/** [BACKEND] GET /api/carrusel -> Obtiene las diapositivas del banner principal desde PostgreSQL */
+export async function apiFetchCarrusel(): Promise<CarouselSlide[]> {
+  const res = await fetch(`${API_BASE_URL}/carrusel`);
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'No se pudieron cargar las diapositivas del carrusel.'));
+  }
+  return (await res.json()) as CarouselSlide[];
+}
+
+/* ============================================================
+   3. TERRITORIOS (/api/territorios)
+   ============================================================ */
+
+/** [BACKEND] GET /api/territorios -> Consulta todos los territorios en PostgreSQL */
 export async function apiFetchTerritorios(): Promise<Territorio[]> {
   const res = await fetch(`${API_BASE_URL}/territorios`);
   if (!res.ok) {
@@ -135,6 +169,16 @@ export async function apiFetchTerritorios(): Promise<Territorio[]> {
   return (await res.json()) as Territorio[];
 }
 
+/** [BACKEND] GET /api/territorios/{id} -> Consulta el detalle de un territorio por su ID */
+export async function apiFetchTerritorioById(id: number): Promise<Territorio> {
+  const res = await fetch(`${API_BASE_URL}/territorios/${id}`);
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Territorio no encontrado.'));
+  }
+  return (await res.json()) as Territorio;
+}
+
+/** [BACKEND] POST /api/territorios -> Crea un territorio en PostgreSQL (requiere JWT ROLE_ADMIN) */
 export async function apiCreateTerritorio(
   territorio: Omit<Territorio, 'id'>
 ): Promise<Territorio> {
@@ -149,6 +193,7 @@ export async function apiCreateTerritorio(
   return (await res.json()) as Territorio;
 }
 
+/** [BACKEND] PUT /api/territorios/{id} -> Actualiza un territorio existente (requiere JWT ROLE_ADMIN) */
 export async function apiUpdateTerritorio(
   id: number,
   territorio: Partial<Territorio>
@@ -164,6 +209,7 @@ export async function apiUpdateTerritorio(
   return (await res.json()) as Territorio;
 }
 
+/** [BACKEND] DELETE /api/territorios/{id} -> Elimina un territorio de PostgreSQL (requiere JWT ROLE_ADMIN) */
 export async function apiDeleteTerritorio(id: number): Promise<void> {
   const res = await fetch(`${API_BASE_URL}/territorios/${id}`, {
     method: 'DELETE',
@@ -174,8 +220,11 @@ export async function apiDeleteTerritorio(id: number): Promise<void> {
   }
 }
 
-/* -- Transacciones ---------------------------------------- */
+/* ============================================================
+   4. TRANSACCIONES Y COMPRAS (/api/transacciones)
+   ============================================================ */
 
+/** [BACKEND] GET /api/transacciones -> Obtiene historial de transacciones (requiere JWT ROLE_ADMIN) */
 export async function apiFetchTransacciones(): Promise<TransaccionAdmin[]> {
   const res = await fetch(`${API_BASE_URL}/transacciones`, {
     headers: getAuthHeaders(false)
@@ -186,6 +235,7 @@ export async function apiFetchTransacciones(): Promise<TransaccionAdmin[]> {
   return (await res.json()) as TransaccionAdmin[];
 }
 
+/** [BACKEND] POST /api/transacciones -> Registra solicitud de compra desde PurchaseModal */
 export async function apiCreateTransaccion(
   tx: TransaccionAdmin & {
     territorioId?: number;
@@ -207,6 +257,7 @@ export async function apiCreateTransaccion(
   return (await res.json()) as TransaccionAdmin;
 }
 
+/** [BACKEND] DELETE /api/transacciones/by-code -> Elimina una transaccion por codigo (requiere JWT ROLE_ADMIN) */
 export async function apiDeleteTransaccion(codigo: string): Promise<void> {
   const res = await fetch(
     `${API_BASE_URL}/transacciones/by-code?codigo=${encodeURIComponent(codigo)}`,
@@ -220,6 +271,7 @@ export async function apiDeleteTransaccion(codigo: string): Promise<void> {
   }
 }
 
+/** [BACKEND] DELETE /api/transacciones -> Vacia todo el historial (requiere JWT ROLE_ADMIN) */
 export async function apiClearTransacciones(): Promise<void> {
   const res = await fetch(`${API_BASE_URL}/transacciones`, {
     method: 'DELETE',
@@ -230,16 +282,20 @@ export async function apiClearTransacciones(): Promise<void> {
   }
 }
 
-/* -- Blog & Contacto -------------------------------------- */
+/* ============================================================
+   5. BLOG, CONTACTO Y METRICAS ADMIN
+   ============================================================ */
 
+/** [BACKEND] GET /api/blog -> Obtiene todos los articulos del blog desde PostgreSQL */
 export async function apiFetchBlog(): Promise<ArticuloBlog[]> {
   const res = await fetch(`${API_BASE_URL}/blog`);
   if (!res.ok) {
-    throw new Error(await parseErrorMessage(res, 'Error al cargar el blog.'));
+    throw new Error(await parseErrorMessage(res, 'Error al cargar los articulos del blog.'));
   }
   return (await res.json()) as ArticuloBlog[];
 }
 
+/** [BACKEND] POST /api/contacto -> Guarda un mensaje de contacto en PostgreSQL */
 export async function apiSendContacto(payload: ContactPayload): Promise<void> {
   const res = await fetch(`${API_BASE_URL}/contacto`, {
     method: 'POST',
@@ -251,12 +307,13 @@ export async function apiSendContacto(payload: ContactPayload): Promise<void> {
   }
 }
 
+/** [BACKEND] GET /api/admin/metricas -> Obtiene las metricas calculadas en PostgreSQL (requiere JWT ROLE_ADMIN) */
 export async function apiFetchAdminMetricas(): Promise<AdminMetricas> {
   const res = await fetch(`${API_BASE_URL}/admin/metricas`, {
     headers: getAuthHeaders(false)
   });
   if (!res.ok) {
-    throw new Error(await parseErrorMessage(res, 'Error al cargar metricas.'));
+    throw new Error(await parseErrorMessage(res, 'Error al cargar metricas del panel.'));
   }
   return (await res.json()) as AdminMetricas;
 }

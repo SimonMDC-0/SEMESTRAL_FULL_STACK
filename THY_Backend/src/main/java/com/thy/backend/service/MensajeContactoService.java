@@ -2,10 +2,15 @@ package com.thy.backend.service;
 
 import com.thy.backend.model.MensajeContacto;
 import com.thy.backend.repository.MensajeContactoRepository;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.NoSuchElementException;
 
+/**
+ * Servicio de negocio para gestionar los mensajes enviados desde el formulario de Contacto.
+ */
 @Service
 public class MensajeContactoService {
 
@@ -15,6 +20,7 @@ public class MensajeContactoService {
         this.mensajeContactoRepository = mensajeContactoRepository;
     }
 
+    /** Valida los campos obligatorios y guarda el mensaje en PostgreSQL */
     public MensajeContacto guardar(MensajeContacto mensaje) {
         if (mensaje == null) {
             throw new IllegalArgumentException("El mensaje no puede ser nulo.");
@@ -34,11 +40,16 @@ public class MensajeContactoService {
         return mensajeContactoRepository.save(mensaje);
     }
 
+    /** Lista todos los mensajes recibidos ordenados del mas reciente al mas antiguo */
     public List<MensajeContacto> obtenerTodos() {
-        return mensajeContactoRepository.findAll();
+        return mensajeContactoRepository.findAll(Sort.by(Sort.Direction.DESC, "id"));
     }
 
+    /** Elimina un mensaje por ID o lanza 404 si no existe */
     public void eliminar(Long id) {
+        if (!mensajeContactoRepository.existsById(id)) {
+            throw new NoSuchElementException("Mensaje de contacto no encontrado con id: " + id);
+        }
         mensajeContactoRepository.deleteById(id);
     }
 }

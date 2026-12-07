@@ -1,21 +1,29 @@
-import React, { useState } from 'react';
+/**
+ * pages/DetalleProducto.tsx - Vista de detalle de un territorio especifico (/detalle/:id).
+ * Si el territorio no esta aun en memoria, lo consulta directamente al backend con GET /api/territorios/{id}.
+ * Al confirmar la compra en el modal, envia POST /api/transacciones al backend.
+ */
+import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import Button from '../components/Button';
 import PurchaseModal from '../components/PurchaseModal';
 import type { Territorio } from '../data/territorios';
-import type { TransaccionAdmin } from '../data/adminData';
+import type { TransaccionPayload } from '../hooks/useAppData';
+import { apiFetchTerritorioById } from '../services/api';
 
 export interface DetalleProductoProps {
   territorios?: Territorio[];
   territorio?: Territorio;
+  loading?: boolean;
   onNavigateToProducts?: () => void;
   onNavigateToContact?: () => void;
-  onAddTransaccion?: (tx: TransaccionAdmin) => void;
+  onAddTransaccion?: (tx: TransaccionPayload) => Promise<void> | void;
 }
 
 export const DetalleProducto: React.FC<DetalleProductoProps> = ({
   territorios = [],
   territorio: explicitTerritorio,
+  loading = false,
   onNavigateToProducts,
   onNavigateToContact,
   onAddTransaccion
@@ -23,22 +31,61 @@ export const DetalleProducto: React.FC<DetalleProductoProps> = ({
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [showPurchaseModal, setShowPurchaseModal] = useState(false);
+  const [fetchedTerritorio, setFetchedTerritorio] = useState<Territorio | null>(null);
+  const [resolvedId, setResolvedId] = useState<number | null>(null);
 
-  // Obtener el territorio a mostrar según el parámetro :id de la URL o la prop directa
-  const territorio =
-    explicitTerritorio ||
-    territorios.find((t) => t.id === Number(id)) ||
-    territorios[0];
+  const numericId = Number(id);
+  const fromList = territorios.find((t) => t.id === numericId);
+  const territorio = explicitTerritorio || fromList || (resolvedId === numericId ? fetchedTerritorio : null);
+  const fetchingById = Boolean(!explicitTerritorio && !fromList && numericId && !isNaN(numericId) && resolvedId !== numericId);
+
+  // [BACKEND] Si se entra directo por URL /detalle/:id y no esta en la lista, consultamos GET /api/territorios/{id}
+  useEffect(() => {
+    if (explicitTerritorio || fromList || !numericId || isNaN(numericId)) return;
+
+    let active = true;
+    apiFetchTerritorioById(numericId)
+      .then((data) => {
+        if (active) {
+          setFetchedTerritorio(data);
+          setResolvedId(numericId);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setFetchedTerritorio(null);
+          setResolvedId(numericId);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [explicitTerritorio, fromList, numericId]);
 
   const handleGoContact = onNavigateToContact || (() => navigate('/contacto'));
+
+  if ((loading || fetchingById) && !territorio) {
+    return (
+      <main className="py-5 text-center">
+        <div className="container">
+          <div className="spinner-border text-success" role="status">
+            <span className="visually-hidden">Cargando detalle...</span>
+          </div>
+          <p className="text-muted mt-3">Consultando territorio en PostgreSQL...</p>
+        </div>
+      </main>
+    );
+  }
 
   if (!territorio) {
     return (
       <main className="py-5 text-center">
         <div className="container">
           <h2>Territorio no encontrado</h2>
+          <p className="text-muted">El territorio solicitado no existe en la base de datos.</p>
           <Link to="/productos" className="btn btn-success mt-3">
-            Volver al catálogo
+            Volver al catalogo
           </Link>
         </div>
       </main>
@@ -132,7 +179,7 @@ export const DetalleProducto: React.FC<DetalleProductoProps> = ({
                     className="fw-bold mb-3"
                     style={{ color: 'var(--color-text)' }}
                   >
-                    Características principales:
+                    Caracteristicas principales:
                   </h5>
                   <ul className="mb-4 ps-3" style={{ lineHeight: '1.8' }}>
                     {territorio.caracteristicas.map((item, idx) => (
@@ -159,13 +206,13 @@ export const DetalleProducto: React.FC<DetalleProductoProps> = ({
                 className="px-4"
                 onClick={handleGoContact}
               >
-                Solicitar Asesoría
+                Solicitar Asesoria
               </Button>
             </div>
           </div>
         </div>
 
-        {/* Modal interactivo de compra extraído a componente independiente */}
+        {/* Modal interactivo que registra la solicitud mediante POST /api/transacciones */}
         <PurchaseModal
           isOpen={showPurchaseModal}
           onClose={() => setShowPurchaseModal(false)}

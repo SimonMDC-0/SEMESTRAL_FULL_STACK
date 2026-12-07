@@ -1,11 +1,13 @@
 package com.thy.backend.config;
 
 import com.thy.backend.model.ArticuloBlog;
+import com.thy.backend.model.CarouselSlide;
 import com.thy.backend.model.Rol;
 import com.thy.backend.model.Territorio;
 import com.thy.backend.model.Transaccion;
 import com.thy.backend.model.Usuario;
 import com.thy.backend.repository.ArticuloBlogRepository;
+import com.thy.backend.repository.CarouselSlideRepository;
 import com.thy.backend.repository.RolRepository;
 import com.thy.backend.repository.TerritorioRepository;
 import com.thy.backend.repository.TransaccionRepository;
@@ -16,6 +18,11 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
+/**
+ * Inicializador automatico al arrancar Spring Boot.
+ * Carga en PostgreSQL los roles, el usuario administrador, las diapositivas del carrusel,
+ * los 8 territorios iniciales, los 6 articulos del blog y las 4 transacciones base si estan vacios.
+ */
 @Component
 public class DataInitializer implements CommandLineRunner {
 
@@ -25,6 +32,7 @@ public class DataInitializer implements CommandLineRunner {
     private final TerritorioRepository territorioRepository;
     private final ArticuloBlogRepository articuloBlogRepository;
     private final TransaccionRepository transaccionRepository;
+    private final CarouselSlideRepository carouselSlideRepository;
 
     public DataInitializer(
             RolRepository rolRepository,
@@ -32,7 +40,8 @@ public class DataInitializer implements CommandLineRunner {
             PasswordEncoder passwordEncoder,
             TerritorioRepository territorioRepository,
             ArticuloBlogRepository articuloBlogRepository,
-            TransaccionRepository transaccionRepository
+            TransaccionRepository transaccionRepository,
+            CarouselSlideRepository carouselSlideRepository
     ) {
         this.rolRepository = rolRepository;
         this.usuarioRepository = usuarioRepository;
@@ -40,16 +49,19 @@ public class DataInitializer implements CommandLineRunner {
         this.territorioRepository = territorioRepository;
         this.articuloBlogRepository = articuloBlogRepository;
         this.transaccionRepository = transaccionRepository;
+        this.carouselSlideRepository = carouselSlideRepository;
     }
 
     @Override
     public void run(String... args) {
         inicializarRolesYAdmin();
+        inicializarCarrusel();
         inicializarTerritorios();
         inicializarBlog();
         inicializarTransacciones();
     }
 
+    /** Crea los roles ROLE_CLIENTE y ROLE_ADMIN junto con la cuenta admin@twy.cl */
     private void inicializarRolesYAdmin() {
         crearRolSiNoExiste("ROLE_CLIENTE");
         Rol rolAdmin = crearRolSiNoExiste("ROLE_ADMIN");
@@ -73,6 +85,38 @@ public class DataInitializer implements CommandLineRunner {
                 .orElseGet(() -> rolRepository.save(new Rol(nombre)));
     }
 
+    /** Siembra las 3 diapositivas del carrusel principal (Hero) en PostgreSQL */
+    private void inicializarCarrusel() {
+        if (carouselSlideRepository.count() > 0) return;
+
+        List<CarouselSlide> slides = List.of(
+                new CarouselSlide(
+                        "Adquiere tu soberanía territorial",
+                        "Aprovecha la oportunidad de ser dueño y soberano de los territorios más codiciados del planeta tierra.",
+                        "Ver productos",
+                        "/img/territorio_suiza.jpg",
+                        "Suiza Alpina"
+                ),
+                new CarouselSlide(
+                        "Territorios Exclusivos",
+                        "Descubre naciones con alta plusvalía internacional y recursos estratégicos listos para transferir.",
+                        "Explorar catálogo",
+                        "/img/territorio_monaco.jpg",
+                        "Principado de Mónaco"
+                ),
+                new CarouselSlide(
+                        "Ofertas Destacadas",
+                        "Revisa las mejores oportunidades del mes con facilidades de financiamiento global.",
+                        "Ver ofertas",
+                        "/img/territorio_singapur.jpg",
+                        "República de Singapur"
+                )
+        );
+
+        carouselSlideRepository.saveAll(slides);
+    }
+
+    /** Siembra los 8 territorios iniciales en la tabla territorios */
     private void inicializarTerritorios() {
         if (territorioRepository.count() > 0) return;
 
@@ -186,6 +230,7 @@ public class DataInitializer implements CommandLineRunner {
         territorioRepository.saveAll(iniciales);
     }
 
+    /** Siembra los 6 articulos iniciales del blog en la tabla articulos_blog */
     private void inicializarBlog() {
         if (articuloBlogRepository.count() > 0) return;
 
@@ -225,6 +270,7 @@ public class DataInitializer implements CommandLineRunner {
         articuloBlogRepository.saveAll(articulos);
     }
 
+    /** Siembra las 4 transacciones iniciales del panel admin en la tabla transacciones */
     private void inicializarTransacciones() {
         if (transaccionRepository.count() > 0) return;
 

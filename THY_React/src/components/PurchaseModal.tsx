@@ -1,3 +1,7 @@
+/**
+ * components/PurchaseModal.tsx - Modal interactivo para solicitar la adquisicion de un territorio.
+ * Al enviarse, llama al backend mediante POST /api/transacciones y guarda la orden en PostgreSQL.
+ */
 import React, { useState } from 'react';
 import Button from './Button';
 import type { Territorio } from '../data/territorios';
@@ -7,7 +11,7 @@ import { validarEmail, validarTelefono } from '../utils/validaciones';
 export interface PurchaseModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit?: (tx: TransaccionPayload) => void;
+  onSubmit?: (tx: TransaccionPayload) => Promise<void> | void;
   territorio: Territorio;
 }
 
@@ -18,6 +22,8 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
   territorio
 }) => {
   const [isSuccess, setIsSuccess] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [serverError, setServerError] = useState('');
   const [formData, setFormData] = useState({
     nombre: '',
     email: '',
@@ -30,6 +36,7 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
 
   const handleClose = () => {
     setIsSuccess(false);
+    setServerError('');
     setFormData({
       nombre: '',
       email: '',
@@ -54,8 +61,9 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setServerError('');
     const newErrors: Record<string, string> = {};
 
     if (!formData.nombre.trim()) {
@@ -84,12 +92,12 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
       return;
     }
 
-    // Generar la nueva transacción fiduciaria
+    // Construimos el payload de la transaccion para PostgreSQL
     const hoy = new Date();
     const fecha = `${String(hoy.getDate()).padStart(2, '0')}/${String(
       hoy.getMonth() + 1
     ).padStart(2, '0')}/${hoy.getFullYear()}`;
-    const txId = `TX-${Date.now().toString().slice(-4)}`;
+    const txId = `#TR-${Date.now().toString().slice(-4)}`;
 
     const nuevaTx: TransaccionPayload = {
       id: txId,
@@ -106,12 +114,23 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
       estado: 'Pendiente'
     };
 
-    if (onSubmit) {
-      onSubmit(nuevaTx);
+    setSubmitting(true);
+    try {
+      // [BACKEND] Ejecuta POST /api/transacciones a traves de useAppData
+      if (onSubmit) {
+        await onSubmit(nuevaTx);
+      }
+      setErrors({});
+      setIsSuccess(true);
+    } catch (err) {
+      setServerError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo registrar la solicitud en el servidor.'
+      );
+    } finally {
+      setSubmitting(false);
     }
-
-    setErrors({});
-    setIsSuccess(true);
   };
 
   return (
@@ -151,7 +170,7 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
           </div>
 
           {isSuccess ? (
-            /* Vista de confirmación / Éxito */
+            /* Vista de confirmacion / Exito */
             <div className="modal-body p-4 text-center">
               <div className="py-2">
                 <div className="mb-3" style={{ fontSize: '2.8rem' }}>
@@ -161,7 +180,7 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
                   className="fw-bold mb-3"
                   style={{ color: 'var(--color-primary)' }}
                 >
-                  ¡Formulario enviado correctamente!
+                  ¡Solicitud registrada en la base de datos!
                 </h4>
                 <p
                   className="text-secondary mb-4"
@@ -211,6 +230,12 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
                   fiduciario de adquisición territorial.
                 </p>
 
+                {serverError && (
+                  <div className="alert alert-danger py-2 small" role="alert">
+                    {serverError}
+                  </div>
+                )}
+
                 {/* Nombre completo */}
                 <div className="mb-3">
                   <label
@@ -235,7 +260,7 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
                   )}
                 </div>
 
-                {/* Correo electrónico */}
+                {/* Correo electronico */}
                 <div className="mb-3">
                   <label
                     htmlFor="modalEmail"
@@ -259,7 +284,7 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
                   )}
                 </div>
 
-                {/* Teléfono */}
+                {/* Telefono */}
                 <div className="mb-3">
                   <label
                     htmlFor="modalTelefono"
@@ -283,7 +308,7 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
                   )}
                 </div>
 
-                {/* Método de pago con Bitcoin */}
+                {/* Metodo de pago */}
                 <div className="mb-3">
                   <label
                     htmlFor="modalMetodoPago"
@@ -325,6 +350,7 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
                   variant="cancel"
                   size="sm"
                   onClick={handleClose}
+                  disabled={submitting}
                 >
                   Cancelar
                 </Button>
@@ -333,8 +359,9 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
                   variant="success"
                   size="sm"
                   className="px-3"
+                  disabled={submitting}
                 >
-                  Confirmar Solicitud
+                  {submitting ? 'Enviando...' : 'Confirmar Solicitud'}
                 </Button>
               </div>
             </form>

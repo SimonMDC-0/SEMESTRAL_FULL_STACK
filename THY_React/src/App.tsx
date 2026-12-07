@@ -1,3 +1,8 @@
+/**
+ * App.tsx - Enrutador principal SPA de The World Is Yours (TWY).
+ * Conecta el contexto JWT (AuthProvider) y el estado de PostgreSQL (useAppData)
+ * con todas las vistas publicas y administrativas.
+ */
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import PublicLayout from './components/PublicLayout';
@@ -16,12 +21,19 @@ import EditarTerritorios from './pages/EditarTerritorios';
 import { useAppData } from './hooks/useAppData';
 
 function AppRoutes() {
+  // Hook que carga y sincroniza territorios, carrusel, transacciones y metricas desde Spring Boot
   const {
     territorios,
+    slides,
     transacciones,
+    adminMetricas,
+    loadingPublic,
+    errorPublic,
+    refreshPublicData,
     refreshTransacciones,
     handleAddTerritorio,
     handleUpdateTerritorio,
+    handleDeleteTerritorio,
     handleAddTransaccion,
     handleDeleteTransaccion,
     handleClearTransacciones
@@ -32,16 +44,35 @@ function AppRoutes() {
       <Routes>
         {/* Rutas Publicas (con Header y Footer de cliente) */}
         <Route element={<PublicLayout />}>
-          <Route path="/" element={<Home territorios={territorios} />} />
+          <Route
+            path="/"
+            element={
+              <Home
+                territorios={territorios}
+                slides={slides}
+                loading={loadingPublic}
+                error={errorPublic}
+                onRetry={refreshPublicData}
+              />
+            }
+          />
           <Route
             path="/productos"
-            element={<Productos territorios={territorios} />}
+            element={
+              <Productos
+                territorios={territorios}
+                loading={loadingPublic}
+                error={errorPublic}
+                onRetry={refreshPublicData}
+              />
+            }
           />
           <Route
             path="/detalle/:id"
             element={
               <DetalleProducto
                 territorios={territorios}
+                loading={loadingPublic}
                 onAddTransaccion={handleAddTransaccion}
               />
             }
@@ -53,7 +84,7 @@ function AppRoutes() {
           <Route path="/registrar" element={<RegistrarUsuario />} />
         </Route>
 
-        {/* Rutas Administrativas (con Header y Footer de admin) */}
+        {/* Rutas Administrativas (protegidas con JWT ROLE_ADMIN) */}
         <Route element={<AdminLayout onAdminAuthenticated={refreshTransacciones} />}>
           <Route
             path="/panel-admin"
@@ -61,6 +92,7 @@ function AppRoutes() {
               <PanelAdmin
                 transacciones={transacciones}
                 territorios={territorios}
+                adminMetricas={adminMetricas}
                 onDeleteTransaccion={handleDeleteTransaccion}
                 onClearTransacciones={handleClearTransacciones}
               />
@@ -76,6 +108,7 @@ function AppRoutes() {
               <EditarTerritorios
                 territorios={territorios}
                 onUpdateTerritorio={handleUpdateTerritorio}
+                onDeleteTerritorio={handleDeleteTerritorio}
               />
             }
           />

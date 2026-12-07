@@ -1,26 +1,31 @@
+/**
+ * pages/PanelAdmin.tsx - Dashboard principal del administrador.
+ * Muestra metricas reales desde PostgreSQL (GET /api/admin/metricas) y
+ * permite consultar o eliminar transacciones (GET /api/transacciones, DELETE /api/transacciones).
+ */
 import React from 'react';
 import { Link } from 'react-router-dom';
 import StatCard from '../components/StatCard';
 import Button from '../components/Button';
-import {
-  transaccionesIniciales,
-  type TransaccionAdmin
-} from '../data/adminData';
+import type { TransaccionAdmin } from '../data/adminData';
 import type { Territorio } from '../data/territorios';
+import type { AdminMetricas } from '../services/api';
 import { calcularMetricasAdmin } from '../utils/metricas';
 
 export interface PanelAdminProps {
   transacciones?: TransaccionAdmin[];
   territorios?: Territorio[];
+  adminMetricas?: AdminMetricas | null;
   onNavigateAgregarProducto?: () => void;
   onNavigateEditarTerritorios?: () => void;
-  onDeleteTransaccion?: (id: string) => void;
-  onClearTransacciones?: () => void;
+  onDeleteTransaccion?: (id: string) => Promise<void> | void;
+  onClearTransacciones?: () => Promise<void> | void;
 }
 
 export const PanelAdmin: React.FC<PanelAdminProps> = ({
-  transacciones = transaccionesIniciales,
+  transacciones = [],
   territorios = [],
+  adminMetricas = null,
   onNavigateAgregarProducto,
   onNavigateEditarTerritorios,
   onDeleteTransaccion,
@@ -31,39 +36,48 @@ export const PanelAdmin: React.FC<PanelAdminProps> = ({
     territoriosActivos,
     usuariosRegistrados,
     ingresosDelMes
-  } = calcularMetricasAdmin(transacciones, territorios);
+  } = calcularMetricasAdmin(transacciones, territorios, adminMetricas);
 
-  const handleDelete = (id: string, territorio: string) => {
+  const handleDelete = async (id: string, territorio: string) => {
     if (
       window.confirm(
-        `¿Confirmas la eliminación de la transacción ${id} (${territorio})?`
+        `¿Confirmas la eliminacion de la transaccion ${id} (${territorio})?`
       )
     ) {
-      onDeleteTransaccion?.(id);
+      try {
+        // [BACKEND] DELETE /api/transacciones/by-code -> Elimina transaccion en PostgreSQL
+        await onDeleteTransaccion?.(id);
+      } catch (err) {
+        alert(err instanceof Error ? err.message : 'Error al eliminar la transaccion.');
+      }
     }
   };
 
-  const handleClearAll = () => {
+  const handleClearAll = async () => {
     if (
       window.confirm(
-        '¿Estás seguro de que deseas eliminar todas las transacciones del historial? Esta acción no se puede deshacer.'
+        '¿Estas seguro de que deseas eliminar todas las transacciones del historial? Esta accion no se puede deshacer.'
       )
     ) {
-      onClearTransacciones?.();
+      try {
+        // [BACKEND] DELETE /api/transacciones -> Vacia la tabla transacciones en PostgreSQL
+        await onClearTransacciones?.();
+      } catch (err) {
+        alert(err instanceof Error ? err.message : 'Error al vaciar el historial.');
+      }
     }
   };
 
   return (
     <main className="container py-4">
-      {/* Titulo */}
       <h1 className="form-banner mb-4">Resumen General</h1>
 
-      {/* Tarjetas de metricas */}
+      {/* Tarjetas de metricas reales desde PostgreSQL */}
       <div className="row g-4 mb-5">
         <div className="col-md-3">
           <StatCard
             number={territoriosVendidos}
-            label="Territorios Vendidos"
+            label="Transacciones Registradas"
           />
         </div>
         <div className="col-md-3">
@@ -79,13 +93,13 @@ export const PanelAdmin: React.FC<PanelAdminProps> = ({
           />
         </div>
         <div className="col-md-3">
-          <StatCard number={ingresosDelMes} label="Ingresos del Mes" />
+          <StatCard number={ingresosDelMes} label="Monto Acumulado" />
         </div>
       </div>
 
       {/* Encabezado tabla + acciones */}
       <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-        <h2 className="form-banner mb-0">Últimas Transacciones</h2>
+        <h2 className="form-banner mb-0">Ultimas Transacciones</h2>
         <div className="d-flex gap-2 flex-wrap">
           {transacciones.length > 0 && onClearTransacciones && (
             <Button
@@ -202,7 +216,7 @@ export const PanelAdmin: React.FC<PanelAdminProps> = ({
                         variant="outline-danger"
                         size="sm"
                         onClick={() => handleDelete(tx.id, tx.territorio)}
-                        title={`Eliminar transacción ${tx.id}`}
+                        title={`Eliminar transaccion ${tx.id}`}
                       >
                         Eliminar
                       </Button>

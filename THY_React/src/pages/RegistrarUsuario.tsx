@@ -1,3 +1,7 @@
+/**
+ * pages/RegistrarUsuario.tsx - Registro de clientes nuevos con validacion de RUT chileno.
+ * Envia los datos a POST /api/auth/register para guardar en PostgreSQL con rol ROLE_CLIENTE.
+ */
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Button from '../components/Button';

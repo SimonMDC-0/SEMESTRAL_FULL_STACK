@@ -1,3 +1,7 @@
+/**
+ * pages/IniciarSesion.tsx - Formulario de login con validacion local y llamada al backend JWT.
+ * Envia credenciales a POST /api/auth/login.
+ */
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Button from '../components/Button';

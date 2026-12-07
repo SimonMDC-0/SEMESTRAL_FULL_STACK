@@ -1,12 +1,10 @@
 /**
- * utils/metricas.ts - Funciones de cálculo y agregación para métricas administrativas
+ * utils/metricas.ts - Calculo de indicadores del panel administrativo
+ * utilizando unicamente los datos reales obtenidos desde PostgreSQL.
  */
-import {
-  metricasAdmin,
-  transaccionesIniciales,
-  type TransaccionAdmin
-} from '../data/adminData';
+import type { TransaccionAdmin } from '../data/adminData';
 import type { Territorio } from '../data/territorios';
+import type { AdminMetricas } from '../services/api';
 
 export interface MetricasCalculadas {
   territoriosVendidos: number;
@@ -16,40 +14,32 @@ export interface MetricasCalculadas {
 }
 
 /**
- * Calcula las métricas reactivas del panel de administración a partir de
- * las transacciones y el catálogo de territorios actuales.
+ * Calcula las metricas del panel usando la respuesta de GET /api/admin/metricas
+ * o derivandolas de las listas actuales de transacciones y territorios de la BD.
  */
 export function calcularMetricasAdmin(
-  transacciones: TransaccionAdmin[] = transaccionesIniciales,
-  territorios: Territorio[] = []
+  transacciones: TransaccionAdmin[] = [],
+  territorios: Territorio[] = [],
+  backendMetricas?: AdminMetricas | null
 ): MetricasCalculadas {
-  const baseVendidos = metricasAdmin.territoriosVendidos;
-  const nuevasTxCount = Math.max(
-    0,
-    transacciones.length - transaccionesIniciales.length
-  );
-  const territoriosVendidos = baseVendidos + nuevasTxCount;
+  if (backendMetricas) {
+    return {
+      territoriosVendidos: backendMetricas.territoriosVendidos ?? transacciones.length,
+      territoriosActivos: backendMetricas.territoriosActivos ?? territorios.length,
+      usuariosRegistrados: String(backendMetricas.usuariosRegistrados ?? 0),
+      ingresosDelMes: backendMetricas.ingresosDelMes || '$0.0M'
+    };
+  }
 
-  const territoriosActivos =
-    territorios.length > 0
-      ? territorios.length
-      : metricasAdmin.territoriosActivos;
-
-  const nuevosIngresos = transacciones
-    .slice(0, nuevasTxCount)
-    .reduce((acc, tx) => {
-      const num = Number(tx.monto.replace(/[^0-9]/g, ''));
-      return acc + (isNaN(num) ? 0 : num);
-    }, 0);
-
-  const baseMillones = 12.5;
-  const totalMillones = baseMillones + nuevosIngresos / 1000000;
-  const ingresosDelMes = `$${totalMillones.toFixed(1)}M`;
+  const totalUsd = transacciones.reduce((acc, tx) => {
+    const num = Number(tx.monto.replace(/[^0-9]/g, ''));
+    return acc + (isNaN(num) ? 0 : num);
+  }, 0);
 
   return {
-    territoriosVendidos,
-    territoriosActivos,
-    usuariosRegistrados: metricasAdmin.usuariosRegistrados,
-    ingresosDelMes
+    territoriosVendidos: transacciones.length,
+    territoriosActivos: territorios.length,
+    usuariosRegistrados: '—',
+    ingresosDelMes: `$${(totalUsd / 1_000_000).toFixed(1)}M`
   };
 }

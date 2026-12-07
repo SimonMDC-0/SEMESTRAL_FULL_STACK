@@ -1,3 +1,7 @@
+/**
+ * pages/AgregarProducto.tsx - Formulario para crear un nuevo territorio.
+ * Al enviar, ejecuta POST /api/territorios (requiere JWT con rol ROLE_ADMIN).
+ */
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Button from '../components/Button';

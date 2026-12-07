@@ -1,20 +1,30 @@
+/**
+ * pages/Productos.tsx - Catalogo de territorios con buscador y filtros en vivo.
+ * Los territorios se consultan directamente desde PostgreSQL mediante GET /api/territorios.
+ */
 import React, { useState } from 'react';
 import ProductCard from '../components/ProductCard';
 import type { Territorio } from '../data/territorios';
 
 export interface ProductosProps {
   territorios: Territorio[];
+  loading?: boolean;
+  error?: string;
+  onRetry?: () => void;
   onSelectTerritorio?: (id: number) => void;
 }
 
 export const Productos: React.FC<ProductosProps> = ({
   territorios,
+  loading = false,
+  error = '',
+  onRetry,
   onSelectTerritorio
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('todos');
 
-  // Filtrado reactivo por término y categoría
+  // Filtrado reactivo en memoria sobre los territorios recibidos desde PostgreSQL
   const filtered = territorios.filter((item) => {
     const matchesSearch =
       item.nombre.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -31,7 +41,6 @@ export const Productos: React.FC<ProductosProps> = ({
     <main>
       <section className="products-section py-5">
         <div className="container">
-          {/* Titulo de la pagina */}
           <h1 className="products-section-title text-center mb-3">Catalogo de Territorios</h1>
           <p className="text-center text-muted mb-4" style={{ fontSize: '0.95rem' }}>
             Explora nuestra seleccion exclusiva de soberanias y activos territoriales de alta plusvalia.
@@ -80,8 +89,23 @@ export const Productos: React.FC<ProductosProps> = ({
             </div>
           </div>
 
-          {/* Grilla de productos */}
-          {filtered.length > 0 ? (
+          {loading ? (
+            <div className="text-center py-5">
+              <div className="spinner-border text-success" role="status">
+                <span className="visually-hidden">Cargando...</span>
+              </div>
+              <p className="text-muted mt-3 mb-0">Cargando catalogo desde PostgreSQL...</p>
+            </div>
+          ) : error ? (
+            <div className="alert alert-warning text-center" role="alert">
+              <p className="mb-2">{error}</p>
+              {onRetry && (
+                <button type="button" className="btn btn-sm btn-outline-success" onClick={onRetry}>
+                  Reintentar
+                </button>
+              )}
+            </div>
+          ) : filtered.length > 0 ? (
             <div className="row g-4">
               {filtered.map((territorio) => (
                 <div key={territorio.id} className="col-6 col-md-3">

@@ -1,5 +1,6 @@
 package com.thy.backend.security;
 
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -19,6 +20,10 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.List;
 
+/**
+ * Configuracion principal de seguridad (Spring Security + JWT + CORS).
+ * Define que rutas son publicas y cuales requieren rol ROLE_ADMIN.
+ */
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
@@ -33,11 +38,30 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http
+                // Habilita CORS para permitir peticiones desde el frontend React (puerto 5173)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                // Desactiva CSRF porque usamos API REST sin sesiones (stateless con JWT)
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                // Respuestas JSON claras para errores 401 (sin token) y 403 (sin rol suficiente)
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((request, response, authException) -> {
+                            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                            response.setContentType("application/json;charset=UTF-8");
+                            response.getWriter().write(
+                                    "{\"status\":401,\"message\":\"No autenticado. Debes enviar un token JWT valido en Authorization: Bearer <token>.\"}"
+                            );
+                        })
+                        .accessDeniedHandler((request, response, accessDeniedException) -> {
+                            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                            response.setContentType("application/json;charset=UTF-8");
+                            response.getWriter().write(
+                                    "{\"status\":403,\"message\":\"Acceso denegado. Se requiere rol ROLE_ADMIN para realizar esta accion.\"}"
+                            );
+                        })
+                )
                 .authorizeHttpRequests(auth -> auth
-                        // Rutas publicas base
+                        // Rutas publicas base (autenticacion, errores y documentacion Swagger)
                         .requestMatchers("/api/auth/**", "/error").permitAll()
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
 
@@ -46,6 +70,12 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/territorios/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/territorios/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/territorios/**").hasRole("ADMIN")
+
+                        // Carrusel principal: lectura publica, escritura solo ADMIN
+                        .requestMatchers(HttpMethod.GET, "/api/carrusel/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/carrusel/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/carrusel/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/carrusel/**").hasRole("ADMIN")
 
                         // Blog: lectura publica, escritura solo ADMIN
                         .requestMatchers(HttpMethod.GET, "/api/blog/**").permitAll()
@@ -64,12 +94,13 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/transacciones/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/transacciones/**").hasRole("ADMIN")
 
-                        // Rutas de metricas admin
+                        // Rutas de metricas del panel administrativo
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
 
                         // Cualquier otra ruta exige un token JWT valido
                         .anyRequest().authenticated()
                 )
+                // Ejecuta nuestro filtro JWT antes del filtro de usuario/password por defecto
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
     }

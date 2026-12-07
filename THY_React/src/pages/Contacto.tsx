@@ -1,3 +1,7 @@
+/**
+ * pages/Contacto.tsx - Formulario de contacto para consultas y asesoria.
+ * Al enviarse, llama a POST /api/contacto del backend Spring Boot para guardar el mensaje en PostgreSQL.
+ */
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Button from '../components/Button';
@@ -18,6 +22,7 @@ export const Contacto: React.FC<ContactoProps> = () => {
   });
 
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
+  const [serverError, setServerError] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -34,6 +39,9 @@ export const Contacto: React.FC<ContactoProps> = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setServerError('');
+    setSubmitted(false);
+
     const newErrors: { [key: string]: string } = {};
 
     if (!formData.nombre.trim()) {
@@ -65,40 +73,47 @@ export const Contacto: React.FC<ContactoProps> = () => {
 
     setLoading(true);
     try {
+      // [BACKEND] POST /api/contacto -> Persiste el mensaje en la tabla mensajes_contacto de PostgreSQL
       await apiSendContacto(formData);
-    } catch {
-      // Si el backend no esta levantado, no bloqueamos el feedback visual
+      setSubmitted(true);
+      setFormData({
+        nombre: '',
+        email: '',
+        telefono: '',
+        asunto: '',
+        mensaje: ''
+      });
+    } catch (err) {
+      setServerError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo enviar el mensaje. Verifica que el backend este ejecutandose.'
+      );
     } finally {
       setLoading(false);
     }
-
-    setSubmitted(true);
-    setFormData({
-      nombre: '',
-      email: '',
-      telefono: '',
-      asunto: '',
-      mensaje: ''
-    });
   };
 
   return (
     <main className="py-5">
       <div className="container">
         <div className="register-container">
-          {/* Titulo del formulario */}
           <div className="form-banner">Contactanos</div>
 
-          {/* Mensaje de exito */}
+          {serverError && (
+            <div className="alert alert-danger text-center mb-4" role="alert">
+              {serverError}
+            </div>
+          )}
+
           {submitted && (
             <div className="alert alert-success text-center mb-4" role="alert">
-              ✅ Tu mensaje fue enviado correctamente. Nuestro equipo se pondra en contacto contigo
-              a la brevedad.
+              ✅ Tu mensaje fue guardado correctamente en la base de datos. Nuestro equipo se
+              pondra en contacto contigo a la brevedad.
             </div>
           )}
 
           <form onSubmit={handleSubmit} noValidate>
-            {/* Nombre completo */}
             <div className="mb-4">
               <label htmlFor="contacto-nombre" className="form-label-custom">
                 Nombre Completo
@@ -118,7 +133,6 @@ export const Contacto: React.FC<ContactoProps> = () => {
               {errors.nombre && <div className="twy-error-msg">⚠️ {errors.nombre}</div>}
             </div>
 
-            {/* Correo electronico */}
             <div className="mb-4">
               <label htmlFor="contacto-email" className="form-label-custom">
                 Correo Electronico
@@ -138,7 +152,6 @@ export const Contacto: React.FC<ContactoProps> = () => {
               {errors.email && <div className="twy-error-msg">⚠️ {errors.email}</div>}
             </div>
 
-            {/* Telefono */}
             <div className="mb-4">
               <label htmlFor="contacto-telefono" className="form-label-custom">
                 Telefono (opcional)
@@ -157,7 +170,6 @@ export const Contacto: React.FC<ContactoProps> = () => {
               {errors.telefono && <div className="twy-error-msg">⚠️ {errors.telefono}</div>}
             </div>
 
-            {/* Asunto */}
             <div className="mb-4">
               <label htmlFor="contacto-asunto" className="form-label-custom">
                 Asunto
@@ -183,7 +195,6 @@ export const Contacto: React.FC<ContactoProps> = () => {
               {errors.asunto && <div className="twy-error-msg">⚠️ {errors.asunto}</div>}
             </div>
 
-            {/* Mensaje */}
             <div className="mb-4">
               <label htmlFor="contacto-mensaje" className="form-label-custom">
                 Mensaje
@@ -202,14 +213,12 @@ export const Contacto: React.FC<ContactoProps> = () => {
               {errors.mensaje && <div className="twy-error-msg">⚠️ {errors.mensaje}</div>}
             </div>
 
-            {/* Boton enviar */}
             <div className="d-grid mb-3">
               <Button type="submit" variant="register" disabled={loading}>
                 {loading ? 'Enviando...' : 'Enviar Mensaje'}
               </Button>
             </div>
 
-            {/* Enlace de regreso */}
             <p className="text-center mb-0" style={{ color: 'var(--color-muted)', fontSize: '0.9rem' }}>
               <Link
                 to="/"
